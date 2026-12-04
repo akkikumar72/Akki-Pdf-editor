@@ -909,26 +909,16 @@ select:disabled {
 
 .floating-toolbar__font-control {
   min-width: 4.55rem;
+  min-height: 2.15rem;
+  padding: 0 var(--space-xs);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
 }
 
-.font-select__control {
-  font-family: var(--font-ui);
-}
-
-.font-select__control:hover {
+.floating-toolbar__font-control:hover {
   background: var(--color-accent-soft);
-}
-
-.font-select__menu {
-  font-family: var(--font-ui);
-}
-
-.font-select__option {
-  outline: 0;
-}
-
-.font-select__input-container {
-  min-width: 0;
 }
 
 .floating-toolbar__color {
@@ -980,20 +970,6 @@ select:disabled {
 .floating-toolbar__popover button[aria-checked="true"] {
   background: var(--color-accent-soft);
   color: var(--color-accent);
-}
-
-.font-family-select__row {
-  display: flex;
-  align-items: baseline;
-  gap: 0.45rem;
-  min-width: 0;
-}
-
-.font-family-select__alt {
-  color: color-mix(in oklch, var(--color-muted) 62%, transparent);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .inspector-font-field {

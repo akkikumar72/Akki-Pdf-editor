@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { StandardFonts } from "pdf-lib";
 import {
-  buildDetectedCssFontFamily,
   cleanPdfFontName,
-  describeDetectedFont,
-  describeFallback,
   inferFontWeight,
   inferItalic,
   resolveFont,
@@ -15,7 +12,6 @@ describe("font resolver", () => {
   it("maps metric-compatible fonts to export fonts", () => {
     expect(resolveFont("Carlito").metricCompatibleWith).toBe("Calibri");
     expect(resolveFont("Unknown PDF Font").label).toBe("Inter");
-    expect(describeFallback("Unknown PDF Font")).toContain("Closest match");
     expect(resolveFont("Times-Roman").label).toBe("Liberation Serif");
     expect(resolveFont("Calibri").label).toBe("Calibri");
     expect(resolveFont("Scheherazade").label).toBe("Scheherazade New");
@@ -28,11 +24,8 @@ describe("font resolver", () => {
     expect(resolvePdfFont("Helvetica", { fontWeight: 700 })).toBe(StandardFonts.HelveticaBold);
   });
 
-  it("prioritizes embedded PDF font handles before generic families", () => {
+  it("maps a PDF.js internal font handle with a generic family to Helvetica", () => {
     expect(resolveFont("sans-serif g_d1_f1").label).toBe("Helvetica");
-    expect(buildDetectedCssFontFamily("sans-serif", "g_d1_f1").startsWith("\"g_d1_f1\", sans-serif")).toBe(true);
-    expect(buildDetectedCssFontFamily("sans-serif", "g_d1_f1")).toContain("Helvetica");
-    expect(describeDetectedFont("g_d1_f1", "sans-serif", "Helvetica")).toContain("embedded PDF font");
   });
 });
 
@@ -140,53 +133,5 @@ describe("resolvePdfFont style combinations", () => {
     expect(resolvePdfFont("Helvetica", { fontWeight: 599 })).toBe(StandardFonts.Helvetica);
     expect(resolvePdfFont("Helvetica", { fontWeight: 600 })).toBe(StandardFonts.HelveticaBold);
     expect(resolvePdfFont()).toBe(StandardFonts.Helvetica);
-  });
-});
-
-describe("describeFallback / describeDetectedFont", () => {
-  it("reports exact editor font when requested matches the chosen label", () => {
-    expect(describeFallback()).toBe("Exact editor font");
-    expect(describeFallback("Inter")).toBe("Exact editor font");
-  });
-
-  it("describes a detected real font name and a css family name", () => {
-    expect(describeDetectedFont("Roboto-Bold")).toContain("Detected Roboto-Bold");
-    expect(describeDetectedFont("Roboto-Bold", undefined, "Custom")).toContain("Custom");
-    // detected is internal -> falls through to css name branch
-    expect(describeDetectedFont("g_d0_f1", "Georgia")).toContain("Detected Georgia");
-  });
-
-  it("falls back to describeFallback when nothing usable is detected", () => {
-    expect(describeDetectedFont()).toBe("Exact editor font");
-    expect(describeDetectedFont("", "")).toBe("Exact editor font");
-  });
-
-  it("resolves a replacement when none is provided in the embedded branch", () => {
-    // detected is internal + css is generic -> embedded branch, no explicit replacement.
-    const text = describeDetectedFont("g_d0_f1", "sans-serif");
-    expect(text).toContain("Using embedded PDF font");
-    expect(text).toContain("Helvetica");
-  });
-});
-
-describe("buildDetectedCssFontFamily", () => {
-  it("orders exact names before generic and dedupes", () => {
-    const css = buildDetectedCssFontFamily("Roboto", "Arial");
-    expect(css).toContain('"Arial"');
-    expect(css).toContain('"Roboto"');
-    // dedupe: same name passed twice appears once
-    const deduped = buildDetectedCssFontFamily("Roboto", "Roboto");
-    expect(deduped.match(/"Roboto"/g)?.length).toBe(1);
-  });
-
-  it("keeps generic family tokens unquoted", () => {
-    const css = buildDetectedCssFontFamily("serif", "Georgia");
-    expect(css).toContain('"Georgia"');
-    expect(css).toMatch(/(^|, )serif/);
-  });
-
-  it("handles a missing fallback argument", () => {
-    const css = buildDetectedCssFontFamily("Roboto");
-    expect(css).toContain('"Roboto"');
   });
 });

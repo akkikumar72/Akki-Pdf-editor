@@ -39,7 +39,7 @@ How each one is established:
 | INV-16 | Snapping moves a box ≤ tolerance and never resizes it | Proof + property |
 | INV-20 | Stamp dates parse back; export file names are safe | Property |
 | EQ-1 | The indexed superseded-run filter equals the original scan | Proof sketch, bucket bound by Z3 + property |
-| EQ-5 | Text derived after a page edit equals re-extracting the new bytes | Counterexample (font keys), fixed; property with real PDF.js |
+| EQ-5 | Text derived after a page edit equals re-extracting the new bytes | Property with real PDF.js |
 | EQ-6 | Skipping already-loaded fonts' operator lists extracts the same content | Property with real PDF.js |
 
 ## Proofs and counterexamples
@@ -222,23 +222,17 @@ function returns exactly what the frozen original in
   check is how the `bucket += 1` infinite loop at 1e300 was caught before
   commit.
 - **EQ-5 page edits** (`tests/properties/equivalence.pages.property.test.ts`):
-  after any sequence of rotate, insert and delete on generated PDFs, the text,
-  font programs and links derived from the previous extraction equal a fresh
-  PDF.js extraction of the new bytes. **Counterexample on `main` (fixed):**
-  every page edit re-extracted the document, and PDF.js names fonts per
-  loaded document (`g_d3_f1` became `g_d4_f1`), so the keys text overlays
-  used to find their embedded font changed under them. Derived text keeps
-  its keys; crop, which still re-extracts, maps each font program back to the
-  key it had.
+  after any sequence of rotate, insert and delete on generated PDFs, the text
+  and links derived from the previous extraction equal a fresh PDF.js
+  extraction of the new bytes.
 - **EQ-6 font loading on open**: extraction loaded every page's operator list
-  only to read font metadata. Fonts are document-wide, so a page whose fonts
+  only to read font names and bold/italic flags. Fonts are document-wide, so a page whose fonts
   are already loaded now skips it. The property compares against a PDF.js
   wrapper that forces every page's operator list.
 
 ## Known divergences (kept)
 
-- **Plans 015 and 022** (rotated-view overlay coordinates, FontFace eviction)
-  remain open; see `plans/`.
+- **Plan 015** (rotated-view overlay coordinates) remains open; see `plans/`.
 
 ## Retired with removed features
 
@@ -254,3 +248,8 @@ their checks went with them.
   tolerance`) round differently and could put text on different rows. That
   was fixed, then removed with the feature.
 - INV-19 (form-field names stable and unique): form fields.
+- EQ-5's font-key half: font matching. Before the removal, EQ-5 found that
+  every page edit re-extracted the document and PDF.js renamed its fonts per
+  load (`g_d3_f1` became `g_d4_f1`), so the keys overlays used to find their
+  embedded font changed under them. That was fixed, then removed with the
+  feature.

@@ -21,7 +21,7 @@ vi.mock("../src/engine/pdfEngine", () => ({
     loadDocument: vi.fn(),
     createBlankDocument: vi.fn(),
     getPageSizes: vi.fn(),
-    extractTextAndFonts: vi.fn(),
+    extractText: vi.fn(),
     insertBlankPage: vi.fn(),
     deletePage: vi.fn(),
     rotatePage: vi.fn(),
@@ -103,7 +103,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   // Sensible defaults; individual tests override.
   mockedEngine.getPageSizes.mockResolvedValue(sizes);
-  mockedEngine.extractTextAndFonts.mockResolvedValue({ items: [], fonts: {}, links: [] });
+  mockedEngine.extractText.mockResolvedValue({ items: [], links: [] });
   mockedEngine.loadDocument.mockResolvedValue(makeLoaded());
   mockedEngine.createBlankDocument.mockResolvedValue(makeLoaded({ name: "blank.pdf" }));
   mockedEngine.insertBlankPage.mockResolvedValue(new Uint8Array([9]));
@@ -512,12 +512,12 @@ describe("clearSavedSessions", () => {
 
 describe("pageTextItems", () => {
   it("filters textItems down to the active page", async () => {
-    mockedEngine.extractTextAndFonts.mockResolvedValue({
+    mockedEngine.extractText.mockResolvedValue({
       items: [
         { str: "a", pageIndex: 0, rect: { x: 0, y: 0, width: 1, height: 1 } },
         { str: "b", pageIndex: 1, rect: { x: 0, y: 0, width: 1, height: 1 } },
       ],
-      fonts: {},
+      
       links: [],
     });
     mockedEngine.loadDocument.mockResolvedValue(makeLoaded({ pageCount: 2 }));
@@ -941,9 +941,9 @@ describe("page operations", () => {
     await act(async () => {
       await result.current.cropPages({ x: 61.2, y: 79.2, width: 306, height: 396 }, "current");
     });
-    const pendingContent = deferred<Awaited<ReturnType<typeof pdfEngine.extractTextAndFonts>>>();
+    const pendingContent = deferred<Awaited<ReturnType<typeof pdfEngine.extractText>>>();
     const pendingInsert = deferred<Uint8Array>();
-    mockedEngine.extractTextAndFonts.mockReturnValueOnce(pendingContent.promise);
+    mockedEngine.extractText.mockReturnValueOnce(pendingContent.promise);
     mockedEngine.insertBlankPage.mockReturnValueOnce(pendingInsert.promise);
 
     let undoRequest!: Promise<void>;
@@ -953,7 +953,7 @@ describe("page operations", () => {
       insertRequest = result.current.insertPageAfter();
     });
     await act(async () => {
-      pendingContent.resolve({ items: [], fonts: {}, links: [] });
+      pendingContent.resolve({ items: [], links: [] });
       await undoRequest;
     });
     await act(async () => {
@@ -1125,7 +1125,7 @@ describe("page operations", () => {
       result.current.addOperation(textOp({ rect: { x: 100, y: 100, width: 40, height: 20 } }));
     });
     const historyBefore = result.current.editState.past.length;
-    mockedEngine.extractTextAndFonts.mockRejectedValueOnce(new Error("Cropped PDF could not be parsed"));
+    mockedEngine.extractText.mockRejectedValueOnce(new Error("Cropped PDF could not be parsed"));
     await act(async () => {
       await result.current.cropPages({ x: 61.2, y: 79.2, width: 306, height: 396 }, "current");
     });
@@ -1589,9 +1589,9 @@ describe("imported PDF links", () => {
   };
 
   it("seeds imported links as editable operations on a fresh open", async () => {
-    mockedEngine.extractTextAndFonts.mockResolvedValue({
+    mockedEngine.extractText.mockResolvedValue({
       items: [],
-      fonts: {},
+      
       links: [importedLink, { ...importedLink, annotationRef: undefined }],
     });
     const { result } = renderHook(() => useEditorController());
@@ -1605,7 +1605,7 @@ describe("imported PDF links", () => {
   });
 
   it("does not re-seed imported links when restoring a saved session", async () => {
-    mockedEngine.extractTextAndFonts.mockResolvedValue({ items: [], fonts: {}, links: [importedLink] });
+    mockedEngine.extractText.mockResolvedValue({ items: [], links: [importedLink] });
     mockedGetLatest.mockResolvedValue({
       id: "s1",
       name: "saved.pdf",
@@ -1623,9 +1623,9 @@ describe("imported PDF links", () => {
   });
 
   it("forwards imported annotation ids to the export pipeline for suppression", async () => {
-    mockedEngine.extractTextAndFonts.mockResolvedValue({
+    mockedEngine.extractText.mockResolvedValue({
       items: [],
-      fonts: {},
+      
       links: [importedLink, { ...importedLink, annotationRef: undefined }],
     });
     const { result } = renderHook(() => useEditorController());
@@ -1660,21 +1660,19 @@ describe("refreshRecentSessions", () => {
 });
 
 describe("page edits reuse the previous extraction", () => {
-  const item = (str: string, pageIndex: number, fontKey?: string) => ({
-    str, pageIndex, fontKey, rect: { x: 10, y: 700, width: 40, height: 12 },
-  });
+  const item = (str: string, pageIndex: number) => ({ str, pageIndex, rect: { x: 10, y: 700, width: 40, height: 12 } });
   const twoPages = [{ width: 612, height: 792 }, { width: 612, height: 792 }];
 
   it("rotate, insert and delete never re-read the document, and undo restores the previous text", async () => {
     mockedEngine.getPageSizes.mockResolvedValue(twoPages);
     mockedEngine.loadDocument.mockResolvedValue(makeLoaded({ pageCount: 2 }));
-    mockedEngine.extractTextAndFonts.mockResolvedValue({ items: [item("one", 0), item("two", 1)], fonts: {}, links: [] });
+    mockedEngine.extractText.mockResolvedValue({ items: [item("one", 0), item("two", 1)], links: [] });
     mockedEngine.rotatePage.mockResolvedValue(new Uint8Array([7]));
     mockedEngine.insertBlankPage.mockResolvedValue(new Uint8Array([8]));
     mockedEngine.deletePage.mockResolvedValue(new Uint8Array([9]));
     const { result } = renderHook(() => useEditorController());
     await openDocument(result);
-    expect(mockedEngine.extractTextAndFonts).toHaveBeenCalledTimes(1);
+    expect(mockedEngine.extractText).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       await result.current.rotateCurrentPage();
@@ -1698,28 +1696,18 @@ describe("page edits reuse the previous extraction", () => {
       await result.current.undo();
     });
     expect(result.current.textItems.map((entry) => [entry.str, entry.pageIndex])).toEqual([["one", 0], ["two", 2]]);
-    expect(mockedEngine.extractTextAndFonts).toHaveBeenCalledTimes(1);
+    expect(mockedEngine.extractText).toHaveBeenCalledTimes(1);
   });
 
-  it("a crop re-reads the document but keeps the font keys existing edits use", async () => {
-    const program = new Uint8Array([1, 2, 3]);
-    mockedEngine.extractTextAndFonts.mockResolvedValueOnce({
-      items: [item("one", 0, "g_d0_f1")],
-      fonts: { g_d0_f1: { key: "g_d0_f1", bytes: program } },
-      links: [],
-    });
-    mockedEngine.extractTextAndFonts.mockResolvedValueOnce({
-      items: [item("one", 0, "g_d1_f1")],
-      fonts: { g_d1_f1: { key: "g_d1_f1", bytes: new Uint8Array([1, 2, 3]) } },
-      links: [],
-    });
+  it("a crop re-reads the document", async () => {
+    mockedEngine.extractText.mockResolvedValueOnce({ items: [item("one", 0)], links: [] });
+    mockedEngine.extractText.mockResolvedValueOnce({ items: [item("cropped", 0)], links: [] });
     const { result } = renderHook(() => useEditorController());
     await openDocument(result);
     await act(async () => {
       await result.current.cropPages({ x: 61.2, y: 79.2, width: 306, height: 396 }, "current");
     });
-    expect(mockedEngine.extractTextAndFonts).toHaveBeenCalledTimes(2);
-    expect(Object.keys(result.current.documentFonts)).toEqual(["g_d0_f1"]);
-    expect(result.current.textItems[0].fontKey).toBe("g_d0_f1");
+    expect(mockedEngine.extractText).toHaveBeenCalledTimes(2);
+    expect(result.current.textItems.map((entry) => entry.str)).toEqual(["cropped"]);
   });
 });

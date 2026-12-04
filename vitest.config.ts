@@ -5,7 +5,6 @@ import { defineConfig } from "vitest/config";
 const DOM_TESTS = [
   "tests/caret.test.ts",
   "tests/download.test.ts",
-  "tests/fontRegistry.test.ts",
 ];
 
 // `bun run test:coverage:examples` drops the property suites and proofs:

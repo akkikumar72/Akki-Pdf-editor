@@ -6,27 +6,9 @@ type AppShellProps = {
   inspector?: ReactNode;
   status: ReactNode;
   children: ReactNode;
-  /**
-   * Wrapper around the canvas + inspector only (not header, sidebar, or status).
-   * Used so high-frequency preview state does not re-render ToolRibbon.
-   */
-  wrapStage: (stage: ReactNode) => ReactNode;
 };
 
-export function AppShell({ header, rail, inspector, status, children, wrapStage }: AppShellProps) {
-  const stage = (
-    <>
-      <section className="canvas-region" id="editor-canvas" aria-label="PDF editor canvas">
-        {children}
-      </section>
-      {inspector ? (
-        <aside className="inspector" id="editor-properties" aria-label="Properties">
-          {inspector}
-        </aside>
-      ) : null}
-    </>
-  );
-
+export function AppShell({ header, rail, inspector, status, children }: AppShellProps) {
   return (
     <div className="app-shell app-shell--studio">
       <a className="skip-link" href="#editor-canvas">
@@ -37,7 +19,14 @@ export function AppShell({ header, rail, inspector, status, children, wrapStage 
         <aside className="studio-sidebar" aria-label="Workspace">
           {rail}
         </aside>
-        {wrapStage(stage)}
+        <section className="canvas-region" id="editor-canvas" aria-label="PDF editor canvas">
+          {children}
+        </section>
+        {inspector ? (
+          <aside className="inspector" id="editor-properties" aria-label="Properties">
+            {inspector}
+          </aside>
+        ) : null}
       </main>
       <footer className="status-region">{status}</footer>
     </div>

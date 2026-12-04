@@ -1,6 +1,5 @@
 import type {
   AnnotationOperation,
-  DocumentFonts,
   EditOperation,
   ImportedLinkAnnotation,
   PdfPoint,
@@ -99,7 +98,7 @@ export function shiftOperationsForDeletedPage(operations: EditOperation[], delet
 }
 
 /** What text extraction knows about one revision of the document. */
-export type ExtractedContent = { items: TextItem[]; fonts: DocumentFonts; links: ImportedLinkAnnotation[] };
+export type ExtractedContent = { items: TextItem[]; links: ImportedLinkAnnotation[] };
 
 function remapExtractedPages(content: ExtractedContent, remap: (pageIndex: number) => number | null): ExtractedContent {
   const move = <T extends { pageIndex: number }>(entries: T[]) =>
@@ -108,13 +107,7 @@ function remapExtractedPages(content: ExtractedContent, remap: (pageIndex: numbe
       if (pageIndex === null) return [];
       return [pageIndex === entry.pageIndex ? entry : { ...entry, pageIndex }];
     });
-  const items = move(content.items);
-  // Extraction only lists fonts some text uses; drop those only a removed page used.
-  const used = new Set(items.map((item) => item.fontKey));
-  const fonts = Object.keys(content.fonts).every((key) => used.has(key))
-    ? content.fonts
-    : Object.fromEntries(Object.entries(content.fonts).filter(([key]) => used.has(key)));
-  return { items, fonts, links: move(content.links) };
+  return { items: move(content.items), links: move(content.links) };
 }
 
 /**
@@ -129,39 +122,6 @@ export function extractedContentAfterInsert(content: ExtractedContent, insertedP
 /** Extraction of the document after deleting a page: its text and links go, the rest shift down. */
 export function extractedContentAfterDelete(content: ExtractedContent, deletedPageIndex: number) {
   return remapExtractedPages(content, afterDelete(deletedPageIndex));
-}
-
-function sameBytes(a: Uint8Array, b: Uint8Array) {
-  if (a.byteLength !== b.byteLength) return false;
-  for (let index = 0; index < a.byteLength; index += 1) if (a[index] !== b[index]) return false;
-  return true;
-}
-
-/**
- * PDF.js names fonts per loaded document ("g_d0_f1", then "g_d1_f1" on the
- * next load), so re-extracting a revision renames every font and existing
- * replacements lose their `embeddedFontKey`. Give each re-extracted font with
- * the same program bytes as a previous font that font's key again.
- */
-export function carryOverFontKeys(previous: DocumentFonts, content: ExtractedContent): ExtractedContent {
-  const renamed = new Map<string, string>();
-  const previousFonts = Object.values(previous).filter((info) => info.bytes);
-  for (const info of Object.values(content.fonts)) {
-    if (!info.bytes || previous[info.key]) continue;
-    const match = previousFonts.find((candidate) => sameBytes(candidate.bytes!, info.bytes!));
-    if (match) renamed.set(info.key, match.key);
-  }
-  if (renamed.size === 0) return content;
-  const fonts: DocumentFonts = {};
-  for (const [key, info] of Object.entries(content.fonts)) {
-    const nextKey = renamed.get(key) ?? key;
-    fonts[nextKey] = nextKey === key ? info : { ...info, key: nextKey };
-  }
-  const items = content.items.map((item) => {
-    const nextKey = item.fontKey && renamed.get(item.fontKey);
-    return nextKey ? { ...item, fontKey: nextKey } : item;
-  });
-  return { ...content, items, fonts };
 }
 
 /**

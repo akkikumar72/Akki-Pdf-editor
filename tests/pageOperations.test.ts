@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  carryOverFontKeys,
   extractedContentAfterDelete,
   extractedContentAfterInsert,
   remapOperationsForCroppedPages,
   shiftOperationsForDeletedPage,
   shiftOperationsForInsertedPage,
 } from "../src/editor/pageOperations";
-import type { DocumentFonts, EditOperation, TextItem, TextOperation } from "../src/types/editor";
+import type { EditOperation, TextItem, TextOperation } from "../src/types/editor";
 
 function operation(id: string, pageIndex: number): TextOperation {
   return {
@@ -331,54 +330,20 @@ describe("page operations", () => {
 });
 
 describe("page operations: extracted content", () => {
-  const text = (str: string, pageIndex: number, fontKey?: string): TextItem => ({
-    str, pageIndex, fontKey, rect: { x: 10, y: 700, width: 40, height: 12 },
-  });
+  const text = (str: string, pageIndex: number): TextItem => ({ str, pageIndex, rect: { x: 10, y: 700, width: 40, height: 12 } });
   const link = (pageIndex: number) => ({ pageIndex, rect: { x: 0, y: 0, width: 5, height: 5 }, target: { kind: "page" as const, pageIndex: 0 } });
-  const fonts: DocumentFonts = { f: { key: "f" } };
 
   it("shifts text and links after an inserted page and keeps untouched entries as the same objects", () => {
-    const first = text("a", 0, "f");
-    const content = extractedContentAfterInsert({ items: [first, text("b", 1, "f")], fonts, links: [link(1)] }, 1);
+    const first = text("a", 0);
+    const content = extractedContentAfterInsert({ items: [first, text("b", 1)], links: [link(1)] }, 1);
     expect(content.items.map((item) => [item.str, item.pageIndex])).toEqual([["a", 0], ["b", 2]]);
     expect(content.items[0]).toBe(first);
     expect(content.links.map((entry) => entry.pageIndex)).toEqual([2]);
-    expect(content.fonts).toBe(fonts);
   });
 
   it("drops the deleted page's text and links and shifts the rest down", () => {
-    const content = extractedContentAfterDelete({ items: [text("a", 0), text("b", 1), text("c", 2)], fonts, links: [link(1), link(2)] }, 1);
+    const content = extractedContentAfterDelete({ items: [text("a", 0), text("b", 1), text("c", 2)], links: [link(1), link(2)] }, 1);
     expect(content.items.map((item) => [item.str, item.pageIndex])).toEqual([["a", 0], ["c", 1]]);
     expect(content.links.map((entry) => entry.pageIndex)).toEqual([1]);
-    // Only the deleted page used font "f", so a fresh extraction would not list it.
-    expect(content.fonts).toEqual({});
-  });
-
-  it("gives a re-extracted font with the same program bytes its previous key", () => {
-    const previous: DocumentFonts = {
-      g_d0_f1: { key: "g_d0_f1", bytes: new Uint8Array([1, 2, 3]) },
-      g_d0_f2: { key: "g_d0_f2", bytes: new Uint8Array([9, 9]) },
-    };
-    const extracted = {
-      items: [text("a", 0, "g_d1_f1"), text("b", 0, "g_d1_f3"), text("c", 0)],
-      fonts: {
-        g_d1_f1: { key: "g_d1_f1", bytes: new Uint8Array([1, 2, 3]) },
-        g_d1_f3: { key: "g_d1_f3", bytes: new Uint8Array([1, 2, 4]) },
-        g_d1_f4: { key: "g_d1_f4" },
-      },
-      links: [],
-    };
-    const carried = carryOverFontKeys(previous, extracted);
-    expect(Object.keys(carried.fonts)).toEqual(["g_d0_f1", "g_d1_f3", "g_d1_f4"]);
-    expect(carried.fonts.g_d0_f1.key).toBe("g_d0_f1");
-    expect(carried.items.map((item) => item.fontKey)).toEqual(["g_d0_f1", "g_d1_f3", undefined]);
-    expect(carried.items[1]).toBe(extracted.items[1]);
-  });
-
-  it("returns the extraction unchanged when no font matches or a key is already known", () => {
-    const extracted = { items: [text("a", 0, "k")], fonts: { k: { key: "k", bytes: new Uint8Array([1]) } }, links: [] };
-    expect(carryOverFontKeys({ k: { key: "k", bytes: new Uint8Array([1]) } }, extracted)).toBe(extracted);
-    expect(carryOverFontKeys({ other: { key: "other", bytes: new Uint8Array([2, 3]) } }, extracted)).toBe(extracted);
-    expect(carryOverFontKeys({}, extracted)).toBe(extracted);
   });
 });

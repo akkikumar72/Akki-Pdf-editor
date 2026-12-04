@@ -36,7 +36,6 @@ describe("PDF export", () => {
     expect(fakeEngine.savePdf).toHaveBeenCalledWith(
       context.bytes,
       context.operations,
-      undefined,
       expect.objectContaining({ suppressLinkAnnotationIds: undefined, onOperationError: expect.any(Function) }),
     );
     expect(downloadSpy).toHaveBeenCalledWith(expect.any(Blob), "My-Report-edited.pdf");
@@ -48,7 +47,6 @@ describe("PDF export", () => {
     expect(fakeEngine.savePdf).toHaveBeenCalledWith(
       context.bytes,
       context.operations,
-      undefined,
       expect.objectContaining({ suppressLinkAnnotationIds: ["7R"] }),
     );
   });
@@ -67,7 +65,7 @@ describe("PDF export", () => {
       createdAt: 1,
     } as const;
     const reportingEngine = {
-      savePdf: vi.fn(async (_bytes, operations, _fonts, options) => {
+      savePdf: vi.fn(async (_bytes, operations, options) => {
         options?.onOperationError?.(operations[0], new Error("WinAnsi cannot encode"));
         return new Uint8Array([1]);
       }),

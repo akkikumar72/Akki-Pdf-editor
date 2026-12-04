@@ -2,7 +2,6 @@ import { act, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
-  DocumentFonts,
   EditOperation,
   InkOperation,
   LoadedPdf,
@@ -40,26 +39,6 @@ vi.mock("react-pdf", () => {
 
 vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => ({ default: "worker.js" }));
 
-// PdfCanvas reads the live font preview from the shared TextPreviewProvider
-// rather than props; stub both hooks so tests can drive/observe them the same
-// way they did when textPreview/onTextPreview were props.
-const { textPreviewStateMock, textPreviewDispatchMock } = vi.hoisted(() => ({
-  textPreviewStateMock: vi.fn(() => null as { id: string; patch: Record<string, unknown> } | null),
-  textPreviewDispatchMock: vi.fn(),
-}));
-vi.mock("../src/state/textPreviewContext", () => ({
-  useTextPreview: textPreviewStateMock,
-  useTextPreviewDispatch: () => textPreviewDispatchMock,
-}));
-
-// fontRegistry: keep light; PdfCanvas calls registerEmbeddedFont, OperationOverlay
-// calls ensureEmbeddedFontLoaded / cssFamilyForFontKey.
-vi.mock("../src/engine/fontRegistry", () => ({
-  registerEmbeddedFont: vi.fn(),
-  cssFamilyForFontKey: (key: string) => `akkiembed-${key}`,
-  ensureEmbeddedFontLoaded: vi.fn(async () => undefined),
-}));
-
 vi.mock("../src/utils/caret", () => ({
   getLastPointerDownPoint: () => null,
   caretRangeFromClientPoint: () => null,
@@ -90,7 +69,6 @@ function makeProps(overrides: Partial<Props> = {}): Props {
   return {
     activeTool: "select",
     document: DOC,
-    documentFonts: undefined,
     operations: [],
     pageIndex: 0,
     pageSize: PAGE,
@@ -196,7 +174,6 @@ beforeEach(() => {
   imageDataColor = [200, 200, 200];
   inkFraction = null;
   mixedAlpha = false;
-  textPreviewStateMock.mockReturnValue(null);
   Element.prototype.getBoundingClientRect = vi.fn(
     () => ({ ...BOUNDS }),
   ) as typeof Element.prototype.getBoundingClientRect;
@@ -2566,14 +2543,6 @@ describe("PdfCanvas - keyboard delete", () => {
 });
 
 describe("PdfCanvas - effects", () => {
-  it("registers embedded fonts when documentFonts provided", async () => {
-    const { registerEmbeddedFont } = await import("../src/engine/fontRegistry");
-    renderCanvas({
-      documentFonts: { a: { key: "font-a", bytes: new Uint8Array([1]) } } satisfies DocumentFonts,
-    });
-    expect(registerEmbeddedFont).toHaveBeenCalledWith("font-a", expect.anything());
-  });
-
   it("suppresses overlapping text-layer spans for replacement ops", async () => {
     // sourceCoverRect overlapping the whole page so spans (bounded at 0,0,612,792) are hidden
     const op = textOp({
@@ -3162,54 +3131,7 @@ describe("PdfCanvas - editing-driven effects", () => {
 
 });
 
-describe("PdfCanvas - text preview", () => {
-  it("merges a live textPreview patch onto the selected text overlay", () => {
-    const op = textOp({ text: "Preview", fontFamily: "Inter", embeddedFontKey: "emb-1" });
-    textPreviewStateMock.mockReturnValue({
-      id: op.id,
-      patch: {
-        fontFamily: "Courier",
-        cssFontFamily: undefined,
-        detectedFontName: undefined,
-        embeddedFontKey: undefined,
-      },
-    });
-    const { container } = renderCanvas({ operations: [op], selectedIds: [op.id] });
-    const overlay = container.querySelector(".operation--text") as HTMLElement;
-    expect(overlay).toBeTruthy();
-    expect(overlay.style.fontFamily).toMatch(/Courier/i);
-  });
-
-  it("applies a font preview patch to the selected text overlay via the font menu", async () => {
-    const op = textOp({ text: "Preview", fontFamily: "Inter" });
-    const { container } = renderCanvas({ operations: [op], selectedIds: [op.id] });
-    const control = container.querySelector(".floating-toolbar__font-control") as HTMLElement;
-    expect(control).toBeTruthy();
-    // Open the react-select menu; focusing an option fires onTextPreview(id, patch)
-    // through FontOptionRow's isFocused effect.
-    const input = control.querySelector("input") as HTMLInputElement;
-    await act(async () => {
-      fireEvent.mouseDown(control.querySelector(".font-select__control") ?? control, { button: 0 });
-      fireEvent.keyDown(input, { key: "ArrowDown", code: "ArrowDown" });
-      await Promise.resolve();
-    });
-    const option = document.querySelector(".font-select__option") as HTMLElement | null;
-    if (option) {
-      await act(async () => {
-        fireEvent.mouseMove(option);
-        fireEvent.mouseOver(option);
-        await Promise.resolve();
-      });
-    }
-    // Blur clears the live preview (patch undefined).
-    await act(async () => {
-      fireEvent.blur(input);
-      await Promise.resolve();
-    });
-    expect(textPreviewDispatchMock).toHaveBeenCalled();
-    expect(container.querySelector(".operation--text")).toBeTruthy();
-  });
-
+describe("PdfCanvas - text toolbar", () => {
   it("toggles bold on a selected text op through the toolbar (onUpdate path)", () => {
     const op = textOp({ text: "Preview", fontFamily: "Inter" });
     const onOperationUpdate = vi.fn();

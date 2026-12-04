@@ -43,7 +43,6 @@ vi.mock("pdfjs-dist", async () => {
 
 import { PdfEngine } from "../../src/engine/pdfEngine";
 import {
-  carryOverFontKeys,
   extractedContentAfterDelete,
   extractedContentAfterInsert,
   type ExtractedContent,
@@ -95,18 +94,17 @@ async function buildPdf(pages: Array<{ lines: Array<{ word: string; x: number; y
 function comparable(content: ExtractedContent) {
   const loadName = /^g_d\d+_f\d+$/;
   return {
-    items: content.items.map(({ fontKey: _key, fontName, ...rest }) => ({ ...rest, fontName: fontName && loadName.test(fontName) ? "(per-load)" : fontName })),
-    fontPrograms: Object.values(content.fonts).map((info) => info.bytes?.byteLength ?? 0).sort((a, b) => a - b),
+    items: content.items.map(({ fontName, ...rest }) => ({ ...rest, fontName: fontName && loadName.test(fontName) ? "(per-load)" : fontName })),
     links: content.links,
   };
 }
 
 describe("EQ-5 page edits ≡ re-extracting the edited document with PDF.js", () => {
-  it("derived text, fonts and links equal a fresh extraction after every rotate, insert and delete", async () => {
+  it("derived text and links equal a fresh extraction after every rotate, insert and delete", async () => {
     await fc.assert(
       fc.asyncProperty(fc.array(pageSpec, { minLength: 1, maxLength: 4 }), fc.array(edit, { minLength: 1, maxLength: 4 }), async (pages, edits) => {
         let bytes = await buildPdf(pages);
-        let derived = await engine.extractTextAndFonts(bytes);
+        let derived = await engine.extractText(bytes);
         let pageCount = pages.length;
         for (const step of edits) {
           const at = step.at % pageCount;
@@ -122,12 +120,8 @@ describe("EQ-5 page edits ≡ re-extracting the edited document with PDF.js", ()
             derived = extractedContentAfterDelete(derived, at);
             pageCount -= 1;
           }
-          const fresh = await engine.extractTextAndFonts(bytes);
+          const fresh = await engine.extractText(bytes);
           expect(comparable(derived)).toEqual(comparable(fresh));
-          // A full re-read can always be mapped back onto the keys already in use.
-          const carried = carryOverFontKeys(derived.fonts, fresh);
-          const keysInUse = new Set(Object.keys(derived.fonts));
-          for (const info of Object.values(carried.fonts)) if (info.bytes) expect(keysInUse.has(info.key)).toBe(true);
         }
       }),
       { numRuns: 15 },
@@ -136,17 +130,16 @@ describe("EQ-5 page edits ≡ re-extracting the edited document with PDF.js", ()
 });
 
 describe("EQ-6 skipping operator lists for already-loaded fonts ≡ loading every page's", () => {
-  it("extracts exactly the same text, font names, font programs and links", async () => {
+  it("extracts exactly the same text, font names and links", async () => {
     // PDF.js names fonts per loaded document (g_d12_f1); compare without that prefix.
-    const perLoad = (content: ExtractedContent) =>
-      JSON.parse(JSON.stringify(content, (key, value) => (value instanceof Uint8Array ? `bytes:${value.byteLength}` : value)).replace(/g_d\d+_/g, "g_"));
+    const perLoad = (content: ExtractedContent) => JSON.parse(JSON.stringify(content).replace(/g_d\d+_/g, "g_"));
     await fc.assert(
       fc.asyncProperty(fc.array(pageSpec, { minLength: 1, maxLength: 5 }), async (pages) => {
         const bytes = await buildPdf(pages);
-        const skipping = await engine.extractTextAndFonts(bytes);
+        const skipping = await engine.extractText(bytes);
         forceOperatorLists.on = true;
         try {
-          const loadingAll = await engine.extractTextAndFonts(bytes);
+          const loadingAll = await engine.extractText(bytes);
           expect(perLoad(skipping)).toEqual(perLoad(loadingAll));
         } finally {
           forceOperatorLists.on = false;

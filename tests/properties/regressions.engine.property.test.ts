@@ -47,7 +47,7 @@ describe("pdfjs-destroy f1e7d6b (batch H)", () => {
           },
         };
         pdfjs.getDocument = () => ({ promise: Promise.resolve(pdf) });
-        const outcome = await new PdfEngine().extractTextAndFonts(new Uint8Array([1, 2, 3])).then(() => "ok", () => "failed");
+        const outcome = await new PdfEngine().extractText(new Uint8Array([1, 2, 3])).then(() => "ok", () => "failed");
         const shouldFail = plans.some((plan) => !plan.getPage || !plan.getTextContent);
         expect(outcome).toBe(shouldFail ? "failed" : "ok");
         expect(destroy).toHaveBeenCalledTimes(1);
@@ -84,7 +84,7 @@ describe("imported-link suppression 412a49b", () => {
         const bytes = new Uint8Array(await source.save());
         const suppressed = suppressedIndexes.map((index) => `${refs[index].objectNumber}R`);
 
-        const out = await new PdfEngine().savePdf(bytes, [], undefined, { suppressLinkAnnotationIds: suppressed });
+        const out = await new PdfEngine().savePdf(bytes, [], { suppressLinkAnnotationIds: suppressed });
         const saved = await PDFDocument.load(out);
         const annots = saved.getPage(0).node.Annots()?.asArray() ?? [];
         const keptLeftEdges = annots.map((entry) => {

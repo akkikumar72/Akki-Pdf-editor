@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { importedLinkOperation } from "../editor/linkTarget";
 import {
-  carryOverFontKeys,
   extractedContentAfterDelete,
   extractedContentAfterInsert,
   remapOperationsForCroppedPages,
@@ -13,7 +12,6 @@ import { editReducer, getSelectedOperation, getSelectedOperations, initialEditSt
 import type { DocumentSnapshot, EditState } from "./editModel";
 import type { ExtractedContent } from "../editor/pageOperations";
 import type {
-  DocumentFonts,
   EditOperation, EditOperationPatch,
   EditorTool,
   LoadedPdf,
@@ -32,7 +30,7 @@ import {
 } from "../utils/storage";
 import type { SavedSession, SessionSummary } from "../utils/storage";
 
-// pdf-lib, fontkit and PDF.js arrive with the first document instead of
+// pdf-lib and PDF.js arrive with the first document instead of
 // weighing down the landing page.
 const loadPdfEngine = () => import("../engine/pdfEngine").then((module) => module.pdfEngine);
 const loadExportPipeline = () => import("../engine/exportPipeline").then((module) => module.exportPipeline);
@@ -40,7 +38,6 @@ const loadExportPipeline = () => import("../engine/exportPipeline").then((module
 export function useEditorController() {
   const [document, setDocument] = useState<LoadedPdf | null>(null);
   const [textItems, setTextItems] = useState<TextItem[]>([]);
-  const [documentFonts, setDocumentFonts] = useState<DocumentFonts>({});
   const [pageSizes, setPageSizes] = useState<Array<{ width: number; height: number }>>([]);
   const [importedLinkAnnotationIds, setImportedLinkAnnotationIds] = useState<string[]>([]);
   const [pageIndex, setPageIndex] = useState(0);
@@ -90,13 +87,12 @@ export function useEditorController() {
     ) => {
       const engine = await loadPdfEngine();
       const [content, sizes] = await Promise.all([
-        knownContent ?? extractionCache.current.get(loaded.bytes) ?? engine.extractTextAndFonts(loaded.bytes),
+        knownContent ?? extractionCache.current.get(loaded.bytes) ?? engine.extractText(loaded.bytes),
         precomputedSizes ?? engine.getPageSizes(loaded.bytes),
       ]);
       extractionCache.current.set(loaded.bytes, content);
       setDocument(loaded);
       setTextItems(content.items);
-      setDocumentFonts(content.fonts);
       setPageSizes(sizes);
       // The full imported-annotation id list (not just surviving ops) so a deleted
       // imported link still suppresses its original annotation at export.
@@ -331,7 +327,6 @@ export function useEditorController() {
     await saveCurrentSession().catch(() => undefined);
     setDocument(null);
     setTextItems([]);
-    setDocumentFonts({});
     setPageSizes([]);
     setImportedLinkAnnotationIds([]);
     setPageIndex(0);
@@ -426,7 +421,7 @@ export function useEditorController() {
       const current = extractionCache.current.get(document.bytes);
       const content = derive && current
         ? derive.content(current)
-        : carryOverFontKeys(documentFonts, await engine.extractTextAndFonts(bytes));
+        : await engine.extractText(bytes);
       const next: LoadedPdf = {
         ...document,
         bytes,
@@ -455,7 +450,7 @@ export function useEditorController() {
       setPageIndex(Math.min(nextPageIndex, Math.max(0, next.pageCount - 1)));
       setStatus(statusMessage);
     },
-    [document, documentFonts, editState, hydratePdfState, pageIndex, pageSizes],
+    [document, editState, hydratePdfState, pageIndex, pageSizes],
   );
 
   const insertPageAfter = useCallback(async () => {
@@ -660,7 +655,6 @@ export function useEditorController() {
           filename: document.name,
           bytes: document.bytes,
           operations: editState.operations,
-          fonts: documentFonts,
           suppressLinkAnnotationIds: importedLinkAnnotationIds,
         });
         const skipped = result.skippedOperations.length;
@@ -679,14 +673,13 @@ export function useEditorController() {
         setIsBusy(false);
       }
     },
-    [document, documentFonts, editState.operations, importedLinkAnnotationIds],
+    [document, editState.operations, importedLinkAnnotationIds],
   );
 
   return {
     document,
     textItems,
     pageTextItems,
-    documentFonts,
     pageSizes,
     pageIndex,
     scale,

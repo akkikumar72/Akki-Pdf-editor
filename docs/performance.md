@@ -72,8 +72,7 @@ What changed:
   keep a rotated page's text as is (/Rotate only changes how the page is
   shown, so PDF.js reports the same geometry). A property test
   checks the derived text equals a fresh PDF.js extraction of the new bytes.
-  Crop still extracts again, and keeps the font keys of unchanged font
-  programs so styled overlays keep their fonts.
+  Crop still extracts again.
 - **Undo is free.** Each document revision's extraction is cached by its
   bytes, so undoing or redoing a page edit reuses it.
 - **Saving yields less.** pdf-lib yielded to the event loop every 50 objects

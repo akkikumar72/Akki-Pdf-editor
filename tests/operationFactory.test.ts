@@ -120,7 +120,6 @@ describe("operation factory", () => {
     if (operation.type !== "text") throw new Error("Expected text operation");
     expect(operation.text).toBe("Type your text");
     expect(operation.fontFamily).toBe("Helvetica");
-    expect(operation.cssFontFamily?.startsWith('"g_d1_f1", sans-serif')).toBe(true);
     expect(operation.color).toBe("#ffffff");
     expect(operation.whiteout).toBe(false);
     expect(operation.whiteoutColor).toBeUndefined();
@@ -213,7 +212,6 @@ describe("operation factory", () => {
     expect(operation.italic).toBeUndefined();
     expect(operation.fontWeight).toBeUndefined();
     expect(operation.fontStyle).toBeUndefined();
-    expect(operation.cssFontFamily).toBeUndefined();
     expect(operation.rect.width).toBeGreaterThanOrEqual(130);
     // Height must track the font's own line height (not a flat constant unrelated to
     // fontSize) so the caret lands at the click point instead of visibly below it.
