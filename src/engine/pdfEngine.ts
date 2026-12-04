@@ -429,12 +429,26 @@ export class PdfEngine {
         }
         const textContent = await page.getTextContent();
         const styles = textContent.styles as Record<string, Record<string, unknown>>;
+        const shared = page.commonObjs as unknown as PdfCommonObjs;
+        // Font objects are document-wide. Once earlier pages' operator lists
+        // loaded every font this page's text uses, loading this page's
+        // operators again changes nothing extraction reads, and on a long
+        // document it was about a third of the time.
+        const pageFonts = new Set(
+          (textContent.items as Array<Record<string, unknown>>)
+            .map((item) => item.fontName)
+            .filter((name): name is string => typeof name === "string"),
+        );
         let commonObjs: PdfCommonObjs | null = null;
-        try {
-          await page.getOperatorList();
-          commonObjs = page.commonObjs as unknown as PdfCommonObjs;
-        } catch {
-          commonObjs = null;
+        if ([...pageFonts].every((name) => typeof shared.has === "function" && shared.has(name))) {
+          commonObjs = shared;
+        } else {
+          try {
+            await page.getOperatorList();
+            commonObjs = shared;
+          } catch {
+            commonObjs = null;
+          }
         }
         const fontMetaCache = new Map<string, PdfFontMeta | undefined>();
         for (const item of textContent.items as Array<Record<string, unknown>>) {
