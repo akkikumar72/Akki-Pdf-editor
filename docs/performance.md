@@ -54,6 +54,49 @@ network. Stylesheets stay in the entry bundle in their original order:
 lazy-loading `pricing.css` put it after `app.css` and changed which rule won
 ties, which the build comparison below caught.
 
+## Large documents in the browser
+
+`scripts/measure-large-document.ts` opens a generated PDF (41 text runs per
+page) in headless Chromium and times each action in the page until the
+editor is idle again. Production builds of `main` and this branch, medians of
+3 for the page edits.
+
+| Action | 200 pages: main → branch | 500 pages | 1,000 pages |
+|---|---:|---:|---:|
+| Open | 470 → 280 ms | 1,701 → 478 ms | 4,366 → 869 ms (**5×**) |
+| Rotate page | 759 → 29 ms | 2,547 → 73 ms | 6,578 → 163 ms (**40×**) |
+| Add page | 742 → 38 ms | 2,512 → 129 ms | 6,639 → 263 ms (**25×**) |
+| Delete page | 755 → 31 ms | 2,581 → 73 ms | 6,574 → 171 ms (**38×**) |
+| Undo a page edit | 656 → 57 ms | 2,288 → 63 ms | 6,090 → 163 ms (**37×**) |
+| Main thread blocked while opening | 98 → 0 ms | 1,052 → 0 ms | 3,293 → 0 ms |
+| Main thread blocked, rotate with the page rail open | 795 → 0 ms | 4,770 → 0 ms | 2,235 → 0 ms |
+
+What changed:
+
+- **Page edits extract nothing.** Insert, delete and rotate used to run
+  PDF.js text extraction over the whole document again. They now derive the
+  next text from the current one: shift page indexes, drop the deleted page,
+  keep a rotated page's text as is (/Rotate only changes how the page is
+  shown, so PDF.js reports the same geometry). A property test
+  checks the derived text equals a fresh PDF.js extraction of the new bytes.
+  Crop still extracts again, and keeps the font keys of unchanged font
+  programs so styled overlays keep their fonts.
+- **Undo is free.** Each document revision's extraction is cached by its
+  bytes, so undoing or redoing a page edit reuses it.
+- **Saving yields less.** pdf-lib yielded to the event loop every 50 objects
+  while saving; it now yields every 10,000 (same bytes out).
+- **The page rail draws only visible thumbnails.** All 1,000 were rendered
+  on every edit, and each Document re-mount raced PDF.js's teardown (the
+  "sendWithPromise" crash). Thumbnails are virtualised and each revision gets
+  its own keyed Document.
+- **Opening skips repeated font loads.** Extraction loaded every page's
+  operator list only to read its fonts' metadata. Fonts are document-wide,
+  so a page whose fonts are already loaded skips it: about 1,100 → 860 ms on
+  the 1,000-page open.
+
+These numbers are bounded by PDF.js parsing in its worker and pdf-lib
+re-serialising the file, which this branch did not change.
+
 ## Test suite
 
 | Command | Before (1,274 tests) | After, same tests | After (1,364 tests) |
@@ -87,6 +130,5 @@ before a re-render settled), and none reproduced on a rerun.
 
 ## Not faster
 
-PDF.js rendering and pdf-lib saving dominate opening and exporting large
-files. They are library code and were not changed. Page insert, delete and
-rotate still re-extract the whole document (plan 019).
+PDF.js parsing and rendering and pdf-lib saving dominate opening, page edits
+and exports on large files. They are library code and were not changed.
