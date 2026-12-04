@@ -14,7 +14,6 @@ import { viewportRectToPdf } from "../utils/coordinates";
 import { padReplacementCoverRect } from "../utils/textMetrics";
 import { createId } from "../utils/ids";
 import { formatStampDate, stampDateStyleOptions, type StampDateStyle } from "../utils/stampDate";
-import { toolLabel } from "./toolRegistry";
 
 /** A single text/textarea/select field to collect through an inline input popover before creating an operation. */
 export type InlineInputField = {
@@ -58,18 +57,6 @@ const DEFAULT_COLORS = {
   whiteout: "#ffffff",
 };
 
-const FORM_KIND_BY_TOOL = {
-  "form-text": "text",
-  "form-multiline": "multiline",
-  "form-dropdown": "dropdown",
-  "form-listbox": "listbox",
-  "form-radio": "radio",
-  "form-checkbox": "checkbox",
-  "form-button": "button",
-  "form-date": "date",
-  "form-signature": "signature",
-} as const;
-
 /** Square size (PDF pt) for a freshly placed check mark, before the user resizes it. */
 const CHECK_MARK_SIZE = 16;
 
@@ -88,10 +75,10 @@ function estimateSingleLineTextWidth(text: string, fontSize: number, fontWeight?
 
 /**
  * Returns the inline popover fields `activeTool` needs before it can create an
- * operation (annotation note, link URL, stamp label, signature text, form field
- * name/options), or `null` when the tool creates immediately with no text input.
+ * operation (annotation note, stamp label), or `null` when the tool creates
+ * immediately with no text input.
  */
-export function describeInlineInput(activeTool: EditorTool, operations: EditOperation[]): InlineInputDescriptor | null {
+export function describeInlineInput(activeTool: EditorTool): InlineInputDescriptor | null {
   if (activeTool === "annotate-text") {
     return {
       title: "Annotation note",
@@ -114,36 +101,6 @@ export function describeInlineInput(activeTool: EditorTool, operations: EditOper
   }
   // The signature tool routes through the signature studio modal (see
   // PdfCanvas/SignatureModal), not the generic inline popover.
-  if (activeTool in FORM_KIND_BY_TOOL) {
-    const index = operations.filter((operation) => operation.type === "form-field").length + 1;
-    const nameField: InlineInputField = {
-      key: "name",
-      label: "Field name",
-      defaultValue: `${toolLabel(activeTool).replace(/\s+/g, "_").toLowerCase()}_${index}`,
-    };
-    return {
-      title: "Add form field",
-      confirmLabel: "Add field",
-      fields: activeTool === "form-dropdown" || activeTool === "form-listbox"
-        ? [nameField, { key: "options", label: "Choices", defaultValue: "Option 1, Option 2", placeholder: "Comma-separated" }]
-        : activeTool === "form-button"
-          ? [
-              nameField,
-              { key: "buttonLabel", label: "Button label", defaultValue: "Reset form" },
-              {
-                key: "buttonAction",
-                label: "Action",
-                defaultValue: "reset",
-                options: [
-                  { value: "reset", label: "Reset form" },
-                  { value: "print", label: "Print document" },
-                  { value: "none", label: "No action" },
-                ],
-              },
-            ]
-          : [nameField],
-    };
-  }
   return null;
 }
 
@@ -562,59 +519,6 @@ export function createOperationsForTool({
           height: markSize,
         },
         color: DEFAULT_COLORS.ink,
-        opacity: 1,
-        createdAt: now,
-      },
-    ];
-  }
-
-  if (activeTool in FORM_KIND_BY_TOOL) {
-    const name = resolvedFields?.name?.trim();
-    if (!name) return [];
-    const options =
-      activeTool === "form-dropdown" || activeTool === "form-listbox"
-        ? (resolvedFields?.options ?? "")
-            .split(",")
-            .map((option) => option.trim())
-            .filter(Boolean)
-        : undefined;
-    const kind = FORM_KIND_BY_TOOL[activeTool as keyof typeof FORM_KIND_BY_TOOL];
-    const isChoiceMark = kind === "radio" || kind === "checkbox";
-    const minWidth = isChoiceMark ? 22 : kind === "button" ? 110 : 160;
-    const minHeight = isChoiceMark ? 22 : kind === "multiline" || kind === "listbox" ? 76 : kind === "signature" ? 44 : 30;
-    return [
-      {
-        id: createId("form"),
-        type: "form-field",
-        kind,
-        pageIndex,
-        rect: {
-          ...rect,
-          width: Math.max(rect.width, minWidth),
-          height: Math.max(rect.height, minHeight),
-        },
-        name,
-        value: kind === "signature" ? "Signature" : kind === "date" ? "" : undefined,
-        options,
-        checked: isChoiceMark ? false : undefined,
-        exportValue: isChoiceMark ? "Yes" : undefined,
-        groupName: kind === "radio" ? name : undefined,
-        selectedValues: kind === "listbox" ? [] : undefined,
-        multiSelect: kind === "listbox" ? false : undefined,
-        buttonLabel: kind === "button" ? resolvedFields?.buttonLabel?.trim() || "Reset form" : undefined,
-        buttonAction: kind === "button"
-          ? (resolvedFields?.buttonAction as "none" | "reset" | "print" | undefined) ?? "reset"
-          : undefined,
-        dateFormat: kind === "date" ? "yyyy-MM-dd" : undefined,
-        fillColor: "#ffffff",
-        borderColor: "#94a3b8",
-        borderWidth: 1,
-        borderStyle: "solid",
-        fontFamily: "Helvetica",
-        fontSize: 11,
-        textColor: "#111827",
-        align: "left",
-        rotation: 0,
         opacity: 1,
         createdAt: now,
       },

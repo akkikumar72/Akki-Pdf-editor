@@ -206,7 +206,7 @@ test("searches all sidebar tools without losing the canvas at tablet width", asy
   await expect(page.locator('[data-tool="ink"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".page-stage")).toHaveClass(/is-ink-tool/);
   await page.getByRole("button", { name: "Clear tool search" }).click();
-  await expect(page.locator('[data-tool="form-dropdown"]')).toHaveCount(1);
+  await expect(page.locator('[data-tool="shape"]')).toHaveCount(1);
   await expect(page.getByRole("region", { name: "PDF editor canvas" })).toBeVisible();
 });
 
@@ -715,33 +715,7 @@ test("creates a blank document from the tool hub", async ({ page }) => {
 
   await expect(page.getByText(/Blank PDF created/i)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: /Download PDF/i })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Forms", exact: true })).toBeVisible();
-});
-
-test("places a dropdown field from the sidebar through the inline popover", async ({ page }, testInfo) => {
-  const pdfPath = testInfo.outputPath("forms-dropdown.pdf");
-  await makeSamplePdf(pdfPath);
-
-  await page.goto("/");
-  await page.getByLabel("Import PDF").locator("input[type=file]").setInputFiles(pdfPath);
-  await expect(page.getByText(/forms-dropdown\.pdf opened/i)).toBeVisible({ timeout: 15_000 });
-
-  await page
-    .getByRole("toolbar", { name: "Editing tools" })
-    .getByRole("button", { name: "Dropdown", exact: true })
-    .click();
-
-  const canvas = page.getByRole("region", { name: "PDF editor canvas" });
-  await canvas.locator(".react-pdf__Page__canvas").click({ position: { x: 320, y: 360 } });
-
-  const popover = page.getByRole("dialog", { name: "Add form field" });
-  await expect(popover).toBeVisible();
-  await popover.getByLabel("Field name").fill("status");
-  await popover.getByLabel("Choices").fill("Paid, Pending");
-  await popover.getByRole("button", { name: "Add field" }).click();
-
-  await expect(popover).not.toBeVisible();
-  await expect(canvas.locator(".operation--form-field")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Annotate", exact: true })).toBeVisible();
 });
 
 test("editing a selected link through the link properties dialog", async ({ page }, testInfo) => {

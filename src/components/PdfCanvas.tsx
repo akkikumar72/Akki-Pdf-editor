@@ -143,10 +143,6 @@ function isTextAnnotationTool(tool: EditorTool): tool is "highlight" | "strikeou
 }
 
 function isResizableOperation(operation: EditOperation) {
-  // Rotated form fields keep their selection ring on the transformed overlay.
-  // The current resize math is page-axis aligned, so showing those handles would
-  // promise a local-axis resize it cannot perform safely.
-  if (operation.type === "form-field" && operation.rotation) return false;
   if (operation.type === "text") return true;
   if (operation.type === "shape") return true;
   if (operation.type === "annotation") return operation.kind === "highlight" || operation.kind === "note" || operation.kind === "callout";
@@ -593,7 +589,7 @@ export function PdfCanvas({
         }),
       );
 
-    const inputRequest = describeInlineInput(activeTool, operations);
+    const inputRequest = describeInlineInput(activeTool);
     if (inputRequest) {
       setPendingInput({
         ...inputRequest,

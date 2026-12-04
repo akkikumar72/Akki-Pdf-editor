@@ -10,7 +10,6 @@ import {
 import type { EditState } from "../src/state/editModel";
 import type {
   EditOperation,
-  FormFieldOperation,
   FormMarkOperation,
   InkOperation,
   ShapeOperation,
@@ -37,16 +36,6 @@ const whiteout: WhiteoutOperation = {
   pageIndex: 0,
   rect: { x: 0, y: 0, width: 10, height: 10 },
   color: "#ffffff",
-  createdAt: 1,
-};
-
-const formField: FormFieldOperation = {
-  id: "field_1",
-  type: "form-field",
-  pageIndex: 0,
-  rect: { x: 0, y: 0, width: 10, height: 10 },
-  kind: "text",
-  name: "field",
   createdAt: 1,
 };
 
@@ -511,9 +500,6 @@ describe("edit reducer", () => {
       },
     });
     expect(redactionAdd.past[0].label).toBe("Redaction added");
-
-    const fieldAdd = editReducer(initialEditState, { type: "add", operation: formField });
-    expect(fieldAdd.past[0].label).toBe("Form edit added");
 
     const markAdd = editReducer(initialEditState, { type: "add", operation: formMark });
     expect(markAdd.past[0].label).toBe("Form edit added");

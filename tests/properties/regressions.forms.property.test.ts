@@ -1,79 +1,19 @@
-// Interactive form fields and reused embedded fonts on export, as properties
-// run against real pdf-lib documents and real font programs.
+// Reused embedded fonts on export, as a property run against real pdf-lib
+// documents and real font programs.
 import fontkit from "@pdf-lib/fontkit";
 import fc from "fast-check";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PDFDocument, PDFRadioGroup } from "pdf-lib";
+import { PDFDocument } from "pdf-lib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sanitizeFormFieldName } from "../../src/editor/formField";
-import { writeInteractiveFormField } from "../../src/engine/formFieldWriter";
 import { pdfEngine } from "../../src/engine/pdfEngine";
-import type { DocumentFonts, FormFieldOperation, TextOperation } from "../../src/types/editor";
-import { record } from "./arbitraries";
+import type { DocumentFonts, TextOperation } from "../../src/types/editor";
 
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 afterEach(() => {
   vi.restoreAllMocks();
-});
-
-describe("radio-group-merge 765b56d", () => {
-  // Names chosen to collide: after sanitization ("a b" / "a.b" / " a_b " → "a_b"),
-  // with numbered suffixes the allocator itself mints ("a_2", "a_2_2"), and with
-  // the empty-name fallbacks ("" / "..." → "radio" / "radio_group").
-  const names = ["a b", "a_b", "a.b", "a  b", " a_b ", "a", "a_2", "a_2_2", "b", "radio", "radio_group", "...", "", "Ünï cödé", "x.y.z"];
-  type FieldSpec = { kind: "radio" | "text"; group?: string; name: string };
-  const fieldSpec: fc.Arbitrary<FieldSpec> = fc.oneof(
-    { weight: 3, arbitrary: record({ kind: fc.constant("radio" as const), group: fc.option(fc.constantFrom(...names), { nil: undefined }), name: fc.constantFrom(...names) }) },
-    { weight: 1, arbitrary: record({ kind: fc.constant("text" as const), name: fc.constantFrom(...names) }) },
-  );
-  /** The group a radio asks for: its sanitized group name, else its sanitized field name. */
-  const requestedGroup = (spec: FieldSpec) =>
-    spec.group ? sanitizeFormFieldName(spec.group, "radio_group") : sanitizeFormFieldName(spec.name, "radio");
-
-  it("radios asking for the same group share one radio field; different groups never share one, whatever else is on the form", async () => {
-    await fc.assert(
-      fc.asyncProperty(fc.array(fieldSpec, { minLength: 1, maxLength: 10 }), async (specs) => {
-        const pdf = await PDFDocument.create();
-        const page = pdf.addPage([612, 792]);
-        const radios: Array<{ group: string; fieldName: string; exportValue: string }> = [];
-        for (const [index, spec] of specs.entries()) {
-          const operation: FormFieldOperation = {
-            id: `field-${index}`,
-            type: "form-field",
-            kind: spec.kind,
-            name: spec.name,
-            groupName: spec.group,
-            exportValue: spec.kind === "radio" ? `Choice${index}` : undefined,
-            pageIndex: 0,
-            rect: { x: 20 + (index % 5) * 110, y: 700 - Math.floor(index / 5) * 40, width: 24, height: 24 },
-            createdAt: index,
-          };
-          const result = await writeInteractiveFormField(pdf, page, operation);
-          if (spec.kind === "radio") radios.push({ group: requestedGroup(spec), fieldName: result.fieldName, exportValue: `Choice${index}` });
-        }
-
-        for (const left of radios) {
-          for (const right of radios) expect(left.fieldName === right.fieldName).toBe(left.group === right.group);
-        }
-        const fieldNames = pdf.getForm().getFields().map((field) => field.getName());
-        expect(new Set(fieldNames).size).toBe(fieldNames.length);
-
-        // The merge survives a save: each group reloads with exactly its own choices, in order.
-        const reloaded = await PDFDocument.load(await pdf.save());
-        for (const fieldName of new Set(radios.map((radio) => radio.fieldName))) {
-          const field = reloaded.getForm().getField(fieldName);
-          expect(field).toBeInstanceOf(PDFRadioGroup);
-          expect((field as PDFRadioGroup).getOptions()).toEqual(
-            radios.filter((radio) => radio.fieldName === fieldName).map((radio) => radio.exportValue),
-          );
-        }
-      }),
-      { numRuns: 40 },
-    );
-  });
 });
 
 describe("embedded-glyph-guard 0cb46cb", () => {

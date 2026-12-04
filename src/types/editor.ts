@@ -15,15 +15,6 @@ export type EditorTool =
   | "shape-arrow"
   | "ink"
   | "link"
-  | "form-text"
-  | "form-multiline"
-  | "form-dropdown"
-  | "form-listbox"
-  | "form-radio"
-  | "form-checkbox"
-  | "form-button"
-  | "form-date"
-  | "form-signature"
   | "mark-check"
   | "mark-cross"
   | "annotate-text"
@@ -36,16 +27,6 @@ export type EditorTool =
 
 export type TextAlign = "left" | "center" | "right";
 export type ShapeKind = "rectangle" | "ellipse" | "line" | "arrow";
-export type FormFieldKind =
-  | "text"
-  | "multiline"
-  | "dropdown"
-  | "listbox"
-  | "radio"
-  | "checkbox"
-  | "button"
-  | "date"
-  | "signature";
 export type AnnotationKind =
   | "note"
   | "callout"
@@ -54,8 +35,6 @@ export type AnnotationKind =
   | "highlight"
   | "freehand-highlight"
   | "draw";
-export type FormBorderStyle = "solid" | "dashed" | "underline";
-export type FormRotation = 0 | 90 | 180 | 270;
 
 export type PdfPoint = {
   x: number;
@@ -208,36 +187,6 @@ export type FormMarkOperation = BaseOperation & {
   color: string;
 };
 
-export type FormFieldOperation = BaseOperation & {
-  type: "form-field";
-  kind: FormFieldKind;
-  name: string;
-  value?: string;
-  defaultValue?: string;
-  options?: string[];
-  selectedValues?: string[];
-  checked?: boolean;
-  required?: boolean;
-  readOnly?: boolean;
-  tooltip?: string;
-  exportValue?: string;
-  groupName?: string;
-  allowCustomText?: boolean;
-  multiSelect?: boolean;
-  buttonLabel?: string;
-  buttonAction?: "none" | "reset" | "print";
-  dateFormat?: "yyyy-MM-dd" | "MM/dd/yyyy" | "dd/MM/yyyy";
-  fillColor?: string;
-  borderColor?: string;
-  borderWidth?: number;
-  borderStyle?: FormBorderStyle;
-  fontFamily?: string;
-  fontSize?: number;
-  textColor?: string;
-  align?: TextAlign;
-  rotation?: FormRotation;
-};
-
 export type EditOperation =
   | TextOperation
   | WhiteoutOperation
@@ -249,8 +198,7 @@ export type EditOperation =
   | InkOperation
   | LinkOperation
   | AnnotationOperation
-  | FormMarkOperation
-  | FormFieldOperation;
+  | FormMarkOperation;
 
 /** Replaces one operation with zero or more derived operations in one history entry. */
 export type OperationReplacement = {

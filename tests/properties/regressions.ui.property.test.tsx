@@ -1294,7 +1294,7 @@ describe("escape-precedence 765b56d", () => {
   it("Escape closes the narrow-screen sidebar only when nothing else claimed it", async () => {
     const { WorkbenchSidebar } = await import("../../src/components/WorkbenchSidebar");
     fc.assert(
-      fc.property(fc.integer({ min: 320, max: 1600 }), fc.boolean(), fc.constantFrom("All tools", "Pages", "Annotate", "Forms", "Sign", "History", "Export", "Help"), (width, claimed, panel) => {
+      fc.property(fc.integer({ min: 320, max: 1600 }), fc.boolean(), fc.constantFrom("All tools", "Pages", "Annotate", "Sign", "History", "Export", "Help"), (width, claimed, panel) => {
         vi.stubGlobal("innerWidth", width);
         const noop = vi.fn();
         const view = render(

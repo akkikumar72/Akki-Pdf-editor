@@ -76,32 +76,6 @@ test("sidebar drawing and annotation tools create real editable objects", async 
   }
 });
 
-test("all nine form tools place fields and export a readable PDF", async ({ page }, testInfo) => {
-  await blank(page);
-  await panel(page, "Forms");
-  const formTools = WORKSPACE_TOOL_SECTIONS.find((section) => section.label === "Form fields")!.tools;
-  for (const [index, tool] of formTools.entries()) {
-    await page.locator(`[data-tool="${tool}"]`).click();
-    const canvas = page.locator(".page-stage canvas");
-    await canvas.click({ position: { x: 80 + (index % 3) * 210, y: 100 + Math.floor(index / 3) * 180 } });
-    const dialog = page.getByRole("dialog", { name: "Add form field" });
-    await expect(dialog).toBeVisible();
-    await dialog.getByLabel("Field name").fill(`field_${index}`);
-    if (await dialog.getByLabel("Choices").count()) await dialog.getByLabel("Choices").fill("First, Second");
-    await dialog.getByRole("button", { name: "Add field", exact: true }).click();
-    await expect(page.locator(".operation--form-field")).toHaveCount(index + 1);
-  }
-  await panel(page, "Export");
-  const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: /Edited PDF Your document/ }).click();
-  const download = await downloadPromise;
-  const file = testInfo.outputPath("fields.pdf");
-  await download.saveAs(file);
-  const pdf = await PDFDocument.load(await readFile(file));
-  expect(pdf.getPageCount()).toBe(1);
-  expect(pdf.getForm().getFields().length).toBeGreaterThanOrEqual(7);
-});
-
 test("page organization, zoom, fit, history, help and PDF export work from the sidebar", async ({
   page,
 }, testInfo) => {
@@ -156,7 +130,7 @@ for (const width of [320, 375, 414, 768]) {
     await page.screenshot({ path: `artifacts/theme-review/home-${width}.png`, fullPage: true });
     await blank(page);
     await expect(page.getByRole("button", { name: "Download PDF", exact: true })).toBeInViewport({ ratio: 1 });
-    for (const destination of ["All tools", "Pages", "Annotate", "Forms", "Sign", "History", "Export", "Help"]) {
+    for (const destination of ["All tools", "Pages", "Annotate", "Sign", "History", "Export", "Help"]) {
       await panel(page, destination);
       await expect(page.getByRole("region", { name: `${destination} panel`, exact: true })).toBeVisible();
       const box = await page.locator(".workspace-panel").boundingBox();

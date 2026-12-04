@@ -28,7 +28,6 @@ import {
   writeText,
   writeWhiteoutMask,
 } from "./operationWriters";
-import { writeInteractiveFormField } from "./formFieldWriter";
 
 type PdfFontMeta = { name?: string; bold?: boolean; italic?: boolean; data?: Uint8Array; mimetype?: string };
 
@@ -633,9 +632,6 @@ export class PdfEngine {
             break;
           case "form-mark":
             writeFormMark(page, operation, opacity);
-            break;
-          case "form-field":
-            await writeInteractiveFormField(pdf, page, operation, { getFont: ctx.getFont });
             break;
           case "link":
             writeLink(pdf, page, operation);

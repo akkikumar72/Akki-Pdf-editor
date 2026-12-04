@@ -40,9 +40,9 @@ describe("workspace sidebar", () => {
   it("searches the tool library, recovers from no results, and activates the chosen tool", () => {
     const p = props();
     render(<WorkbenchSidebar {...p} />);
-    fireEvent.change(screen.getByLabelText("Search tools"), { target: { value: "dropdown" } });
-    fireEvent.click(screen.getByRole("button", { name: "Dropdown" }));
-    expect(p.onToolChange).toHaveBeenCalledWith("form-dropdown");
+    fireEvent.change(screen.getByLabelText("Search tools"), { target: { value: "rectangle" } });
+    fireEvent.click(screen.getByRole("button", { name: "Rectangle" }));
+    expect(p.onToolChange).toHaveBeenCalledWith("shape");
     fireEvent.click(screen.getByLabelText("Clear tool search"));
     expect(screen.getByRole("button", { name: "Edit text" })).toBeVisible();
     fireEvent.change(screen.getByLabelText("Search tools"), { target: { value: "missing-tool-xyz" } });
@@ -50,9 +50,7 @@ describe("workspace sidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show all tools" }));
     open("Annotate");
     expect(screen.getByRole("button", { name: "Marker" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Text field" })).toBeNull();
-    open("Forms");
-    expect(screen.getByRole("button", { name: "Text field" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Stamp" })).toBeNull();
     open("Sign");
     expect(screen.getByRole("button", { name: "Signature" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Documents" }));
@@ -135,11 +133,11 @@ describe("workspace sidebar", () => {
     await waitFor(() => expect(screen.getByLabelText("Search tools")).toHaveFocus());
     fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(screen.getByRole("button", { name: "All tools" })).toHaveFocus();
-    open("Forms");
+    open("Annotate");
     const claimedEscape = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
     claimedEscape.preventDefault();
     fireEvent(window, claimedEscape);
-    expect(screen.getByRole("heading", { name: "Forms" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Annotate" })).toBeVisible();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByLabelText("Search tools")).toBeNull();
   });

@@ -37,7 +37,6 @@ How each one is established:
 | INV-14 | Stroke simplification stays within √2 × tolerance | Counterexample, fixed; proof, key lemma by Z3 |
 | INV-15 | The eraser removes exactly the ink it touches | Property (precision limit stated) |
 | INV-16 | Snapping moves a box ≤ tolerance and never resizes it | Proof + property |
-| INV-19 | Form-field names are stable and unique | Property |
 | INV-20 | Stamp dates parse back; export file names are safe | Property |
 | EQ-1 | The indexed superseded-run filter equals the original scan | Proof sketch, bucket bound by Z3 + property |
 | EQ-5 | Text derived after a page edit equals re-extracting the new bytes | Counterexample (font keys), fixed; property with real PDF.js |
@@ -200,11 +199,9 @@ radii ≥ 0.01pt. Both are far below a pixel.
 `nearestSnapDelta` has already limited to `|delta| ≤ tolerance`. When it moves
 an edge, `delta = line − edge`, so that edge lands exactly on the guide.
 
-### INV-19 and INV-20
+### INV-20
 
-Property only: `sanitizeFormFieldName` is idempotent and never empty;
-`uniquifyFormFieldName` never returns an existing name. A time-stamped stamp
-date parses back to the same minute. `safeBaseName` only emits
+Property only: a time-stamped stamp date parses back to the same minute. `safeBaseName` only emits
 `[A-Za-z0-9_-]` and never an empty name.
 
 ## Equivalence of the optimised hot paths
@@ -256,3 +253,4 @@ their checks went with them.
   (`head ≤ y + tolerance`) and the scan it replaced (`|head − y| ≤
   tolerance`) round differently and could put text on different rows. That
   was fixed, then removed with the feature.
+- INV-19 (form-field names stable and unique): form fields.

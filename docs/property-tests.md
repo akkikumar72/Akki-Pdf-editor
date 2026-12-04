@@ -122,11 +122,10 @@ Run by Playwright in Chromium, because jsdom has no layout.
 | glyph-clip-css | 3f72b01 | No box between a text overlay and the page clips its glyphs, at any font size, zoom and text |
 | tools-row-z-index | e3372dd | Nothing covers the centre of any tool button, at any screen width |
 
-## Form fields and fonts — `regressions.forms.property.test.ts`
+## Fonts — `regressions.forms.property.test.ts`
 
 | Bug | Fix | Property |
 |---|---|---|
-| radio-group-merge | 765b56d | Radios share a field exactly when their sanitized group names match; names stay unique; each group keeps its own choices after save and reload |
 | embedded-glyph-guard | 0cb46cb | The document's font is reused exactly when it has a glyph for every drawn character (line breaks and tabs excluded, counterexample found here; fixed); export always succeeds |
 
 ## Engine and persistence — `regressions.engine.property.test.ts`
@@ -156,10 +155,6 @@ Speeding up page edits also found one, now covered by
 re-used one Document for the new bytes while PDF.js was still tearing the
 old one down. Each revision now gets its own keyed Document.
 
-Kept as is: radio groups are identified by their sanitized name, so "a b", "a_b"
-and "a.b" share one group. `formFieldWriter.test.ts` asserts this deliberately
-("Approval status" and "Approval_status" are one group).
-
 ## Bugs in removed features
 
 These features were removed on this branch, so their properties went with
@@ -171,3 +166,4 @@ them:
   csv-formula-ws (e9a7d80), export-edit-aware and export-zero-area (2dafdba),
   manual-whiteout-leak (e9a7d80), later-cover-hides-added and find-narrow-cover
   (c899419), row-grouping-first-match (e9a7d80).
+- Form fields: radio-group-merge (765b56d).

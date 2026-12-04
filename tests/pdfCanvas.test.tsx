@@ -842,30 +842,6 @@ describe("PdfCanvas - operation overlays and selection", () => {
     expect(frame?.querySelector('[data-handle="e"]')).toBeTruthy();
   });
 
-  it("keeps rotated form-field selection aligned without page-axis resize handles", () => {
-    const form: EditOperation = {
-      id: "form-rotated",
-      type: "form-field",
-      kind: "text",
-      name: "rotated_field",
-      pageIndex: 0,
-      rect: { x: 80, y: 520, width: 160, height: 30 },
-      rotation: 0,
-      createdAt: 1,
-    };
-    const rendered = renderCanvas({ operations: [form], selectedIds: [form.id] });
-    expect(rendered.container.querySelector(".resize-frame")).toBeTruthy();
-
-    for (const rotation of [90, 180, 270] as const) {
-      const rotated = { ...form, rotation };
-      rendered.rerender(<PdfCanvas {...rendered.props} operations={[rotated]} selectedIds={[rotated.id]} />);
-      const overlay = rendered.container.querySelector(".operation--form-field") as HTMLElement;
-      expect(overlay.className).toContain("is-selected");
-      expect(overlay.style.transform).toBe(`rotate(${rotation}deg)`);
-      expect(rendered.container.querySelector(".resize-frame")).toBeNull();
-    }
-  });
-
   it("forwards toolbar delete, duplicate, and properties actions to the host callbacks", () => {
     const op = shapeOp();
     const onOperationRemove = vi.fn();
@@ -1127,21 +1103,6 @@ describe("PdfCanvas - drag-to-draw region tools", () => {
     expect(onOperationAdd).not.toHaveBeenCalled();
   });
 
-  it("does not create when a region draw's inline popover is cancelled", async () => {
-    const onOperationAdd = vi.fn();
-    const onOperationSelect = vi.fn();
-    const stageRef = { current: null } as Props["stageRef"];
-    const { getByRole, stage } = renderCanvas({ activeTool: "form-text", onOperationAdd, onOperationSelect, stageRef });
-    stageRef.current = stage;
-    fireEvent.pointerDown(stage, { clientX: 40, clientY: 50, pointerId: 1 });
-    fireEvent.pointerMove(stage, { clientX: 180, clientY: 120 });
-    fireEvent.pointerUp(stage, { clientX: 180, clientY: 120 });
-    await Promise.resolve();
-    const popover = getByRole("dialog", { name: "Add form field" });
-    fireEvent.click(within(popover).getByText("Cancel"));
-    expect(onOperationAdd).not.toHaveBeenCalled();
-  });
-
   it("does not create when a drawn link region's dialog is closed", async () => {
     const onOperationAdd = vi.fn();
     const stageRef = { current: null } as Props["stageRef"];
@@ -1220,6 +1181,15 @@ describe("PdfCanvas - drag-to-draw region tools", () => {
     fireEvent.click(within(popover).getByRole("button", { name: "Add stamp" }));
     expect(onOperationAdd).not.toHaveBeenCalled();
     expect(onOperationSelect).not.toHaveBeenCalled();
+  });
+
+  it("creates nothing when the inline popover is cancelled", () => {
+    const onOperationAdd = vi.fn();
+    const { getByRole, queryByRole, stage } = renderCanvas({ activeTool: "stamp", onOperationAdd });
+    fireEvent.click(stage, { clientX: 100, clientY: 200 });
+    fireEvent.click(within(getByRole("dialog", { name: "Add stamp" })).getByText("Cancel"));
+    expect(queryByRole("dialog", { name: "Add stamp" })).toBeNull();
+    expect(onOperationAdd).not.toHaveBeenCalled();
   });
 });
 

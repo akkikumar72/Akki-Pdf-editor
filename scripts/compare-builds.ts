@@ -205,7 +205,7 @@ const scenarios: Scenario[] = [
       await r.cp("sample-loaded");
       await r.step("fit page", () => page.getByRole("button", { name: "Fit page", exact: true }).click());
       await r.cp("fit-page");
-      for (const destination of ["All tools", "Pages", "Annotate", "Forms", "Sign", "History", "Export", "Help"]) {
+      for (const destination of ["All tools", "Pages", "Annotate", "Sign", "History", "Export", "Help"]) {
         await r.step(`panel ${destination}`, () => panel(page, destination));
         await r.cp(`panel-${destination}`);
       }
@@ -374,18 +374,6 @@ const scenarios: Scenario[] = [
         await signature.getByRole("button", { name: "Save signature", exact: true }).click();
       });
       await r.cp("signature-added");
-      await r.step("form field", async () => {
-        await panel(page, "Forms");
-        await tool(page, "form-text");
-        await clickStage(page, 100, 300);
-      });
-      await r.cp("form-dialog");
-      await r.step("add field", async () => {
-        const dialog = page.getByRole("dialog", { name: "Add form field" });
-        await dialog.getByLabel("Field name").fill("parity_field");
-        await dialog.getByRole("button", { name: "Add field", exact: true }).click();
-      });
-      await r.cp("form-added");
       await r.step("panel Export", () => panel(page, "Export"));
       await r.exportFile("objects.pdf", () => page.getByRole("button", { name: /Edited PDF Your document/ }).click());
     },
@@ -438,7 +426,7 @@ const scenarios: Scenario[] = [
       const { page } = r;
       await openBlank(r);
       await r.cp("blank-mobile");
-      for (const destination of ["All tools", "Pages", "Annotate", "Forms", "Sign", "History", "Export", "Help"]) {
+      for (const destination of ["All tools", "Pages", "Annotate", "Sign", "History", "Export", "Help"]) {
         await r.step(`panel ${destination}`, () => panel(page, destination));
         await r.cp(`mobile-panel-${destination}`);
         await r.step("collapse", () => page.getByRole("button", { name: "Collapse sidebar" }).click());

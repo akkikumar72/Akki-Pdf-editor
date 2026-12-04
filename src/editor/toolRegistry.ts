@@ -1,25 +1,18 @@
 import {
-  CalendarDays,
   Check,
   CircleDot,
   Crop,
   Eraser,
-  FileSignature,
-  FormInput,
   Highlighter,
   Image,
   Link,
-  List,
-  ListChecks,
   MessageSquareText,
-  MousePointerClick,
   MousePointer2,
   PenLine,
   RectangleHorizontal,
   ScanText,
   Shapes,
   Signature,
-  SquareCheckBig,
   Stamp,
   Strikethrough,
   Type,
@@ -48,17 +41,8 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
   { id: "redact-area", label: "Redact area", icon: ScanText, placement: "region", description: "Draw a visual redaction cover. Source PDF content remains extractable." },
   { id: "erase", label: "Erase", icon: Eraser, placement: "erase", description: "Brush across added ink to remove only the touched stroke portions." },
 
-  { id: "form-text", label: "Text field", icon: FormInput, placement: "region", description: "Add a single-line fillable text field." },
-  { id: "form-multiline", label: "Multiline", icon: MessageSquareText, placement: "region", description: "Add a multiline fillable text area." },
-  { id: "form-dropdown", label: "Dropdown", icon: ListChecks, placement: "region", description: "Add a dropdown field with local options." },
-  { id: "form-listbox", label: "List box", icon: List, placement: "region", description: "Add a scrollable list with one or more selected values." },
-  { id: "form-radio", label: "Radio", icon: CircleDot, placement: "region", description: "Add a radio choice marker." },
-  { id: "form-checkbox", label: "Checkbox", icon: SquareCheckBig, placement: "region", description: "Add an interactive checkbox." },
-  { id: "form-button", label: "Button", icon: MousePointerClick, placement: "region", description: "Add an interactive reset or print button." },
-  { id: "form-date", label: "Date", icon: CalendarDays, placement: "region", description: "Add a date field with a clear display format." },
   { id: "mark-check", label: "Check mark", icon: Check, placement: "point", description: "Click an existing checkbox on the page to mark it checked." },
   { id: "mark-cross", label: "Cross", icon: X, placement: "point", description: "Insert a cross immediately at the page center." },
-  { id: "form-signature", label: "Signature box", icon: FileSignature, placement: "region", description: "Reserve a signature box." },
 
   { id: "image", label: "New image", icon: Image, placement: "file", description: "Place a local PNG or JPEG on the page." },
   { id: "stamp", label: "Stamp", icon: Stamp, placement: "point", description: "Add a labeled stamp with optional date formatting." },
@@ -80,10 +64,6 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
 ];
 
 export const TOOL_BY_ID = Object.fromEntries(TOOL_DEFINITIONS.map((tool) => [tool.id, tool])) as Record<EditorTool, ToolDefinition>;
-
-export function toolLabel(tool: EditorTool) {
-  return TOOL_BY_ID[tool]?.label ?? tool;
-}
 
 export function isRegionTool(tool: EditorTool) {
   return TOOL_BY_ID[tool]?.placement === "region";

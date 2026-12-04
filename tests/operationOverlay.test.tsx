@@ -6,7 +6,6 @@ import type {
   AnnotationOperation,
   DocumentFonts,
   EditOperation,
-  FormFieldOperation,
   FormMarkOperation,
   ImageOperation,
   InkOperation,
@@ -697,17 +696,6 @@ describe("OperationOverlay - non-text branches", () => {
     expect(el.querySelector("span")).toBeNull();
   });
 
-  it("renders a checked radio form-field as a selected radio", () => {
-    const op: FormFieldOperation = {
-      id: "ff", type: "form-field", kind: "radio", pageIndex: 0, rect: RECT, createdAt: 1,
-      name: "agree", value: "Yes", checked: true,
-    };
-    const { container } = renderOverlay(op);
-    const el = container.querySelector(".operation--form-field") as HTMLDivElement;
-    expect(el.className).toContain("operation--form-radio");
-    expect(el.textContent).toBe("●");
-  });
-
   it("renders dedicated redaction appearance and overlay text", () => {
     const op: RedactionOperation = {
       id: "redaction-1", type: "redaction", mode: "area", pageIndex: 0, rect: RECT, createdAt: 1,
@@ -764,108 +752,9 @@ describe("OperationOverlay - non-text branches", () => {
     expect(points).toContain(`${RECT.width * SCALE},`);
   });
 
-  it("renders checkbox, listbox, button, signature, and date form variants", () => {
-    const cases: Array<[Partial<FormFieldOperation>, string, string]> = [
-      [{ kind: "checkbox", checked: true }, ".operation__form-choice", "✓"],
-      [{ kind: "listbox", options: ["Admin", "Viewer"], selectedValues: ["Viewer"] }, ".operation__form-list .is-selected", "Viewer"],
-      [{ kind: "button", buttonLabel: "Reset form" }, ".operation--form-button strong", "Reset form"],
-      [{ kind: "signature" }, ".operation__form-placeholder", "Sign here"],
-      [{ kind: "date", dateFormat: "dd/MM/yyyy" }, ".operation--form-date", "dd/MM/yyyy"],
-    ];
-    cases.forEach(([overrides, selector, expected], index) => {
-      const op: FormFieldOperation = {
-        id: `field-${index}`, type: "form-field", kind: "text", pageIndex: 0, rect: RECT, createdAt: 1,
-        name: `field_${index}`, ...overrides,
-      };
-      const { container, unmount } = renderOverlay(op);
-      expect(container.querySelector(selector)?.textContent).toContain(expected);
-      unmount();
-    });
-  });
-
-  it("renders sparse form-field fallbacks and unchecked choice states", () => {
-    const cases: Array<[Partial<FormFieldOperation>, string]> = [
-      [{ kind: "checkbox" }, ""],
-      [{ kind: "radio" }, ""],
-      [{ kind: "dropdown" }, "field_2⌄"],
-      [{ kind: "listbox" }, "field_3"],
-      [{ kind: "button" }, "Button"],
-      [{ kind: "date" }, "yyyy-MM-dd▣"],
-    ];
-
-    cases.forEach(([overrides, expected], index) => {
-      const operation: FormFieldOperation = {
-        id: `sparse-field-${index}`,
-        type: "form-field",
-        kind: "text",
-        pageIndex: 0,
-        rect: RECT,
-        createdAt: 1,
-        name: `field_${index}`,
-        ...overrides,
-      };
-      const view = renderOverlay(operation);
-      expect((view.container.querySelector(".operation--form-field") as HTMLDivElement).textContent).toBe(expected);
-      view.unmount();
-    });
-
-    const listbox = renderOverlay({
-      id: "listbox-unselected", type: "form-field", kind: "listbox", pageIndex: 0, rect: RECT, createdAt: 1,
-      name: "roles", options: ["Admin"],
-    });
-    expect(listbox.container.querySelector(".operation__form-list .is-selected")).toBeNull();
-  });
-
-  it("renders form-field appearance modifiers and legacy value fallbacks", () => {
-    const modified: FormFieldOperation = {
-      id: "field-modified", type: "form-field", kind: "text", pageIndex: 0, rect: RECT, createdAt: 1,
-      name: "profile", value: "Ada", tooltip: "Profile name", borderStyle: "dashed", rotation: 90,
-      readOnly: true, required: true,
-    };
-    const modifiedView = renderOverlay(modified);
-    const modifiedElement = modifiedView.container.querySelector(".operation--form-field") as HTMLDivElement;
-    expect(modifiedElement).toHaveTextContent("Ada");
-    expect(modifiedElement).toHaveClass("is-read-only", "is-required");
-    expect(modifiedElement).toHaveAttribute("title", "Profile name");
-    expect(modifiedElement.style.borderStyle).toBe("dashed");
-    expect(modifiedElement.style.transform).toBe("rotate(90deg)");
-    modifiedView.unmount();
-
-    const underline = renderOverlay({
-      id: "field-underline-default", type: "form-field", kind: "text", pageIndex: 0, rect: RECT, createdAt: 1,
-      name: "underlined", borderStyle: "underline",
-    });
-    expect((underline.container.querySelector(".operation--form-field") as HTMLDivElement).style.borderBottomWidth).toBe("2px");
-  });
-
-  it("renders an underline form border only along the bottom edge", () => {
-    const op: FormFieldOperation = {
-      id: "field-underline", type: "form-field", kind: "text", pageIndex: 0, rect: RECT, createdAt: 1,
-      name: "underlined", borderColor: "#334455", borderWidth: 2, borderStyle: "underline",
-    };
-    const { container } = renderOverlay(op, { scale: 2 });
-    const field = container.querySelector(".operation--form-field") as HTMLDivElement;
-    expect(field.style.borderTopWidth).toBe("0px");
-    expect(field.style.borderRightWidth).toBe("0px");
-    expect(field.style.borderLeftWidth).toBe("0px");
-    expect(field.style.borderBottomWidth).toBe("4px");
-    expect(field.style.borderStyle).toBe("solid");
-  });
-
   it("marks an operation while the eraser is targeting it", () => {
     const { container } = renderOverlay(baseText(), { erasing: true });
     expect(container.querySelector(".operation")).toHaveClass("is-erasing");
-  });
-
-  it("renders an unchecked form-field falling back to its name", () => {
-    const op: FormFieldOperation = {
-      id: "ff2", type: "form-field", kind: "text", pageIndex: 0, rect: RECT, createdAt: 1,
-      name: "fullname", checked: false,
-    };
-    const { container } = renderOverlay(op);
-    const el = container.querySelector(".operation--form-field") as HTMLDivElement;
-    expect(el.textContent).not.toContain("✓");
-    expect(el.textContent).toContain("fullname");
   });
 
   it("renders a check-mark glyph for a form-mark operation", () => {

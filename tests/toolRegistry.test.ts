@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TOOL_BY_ID, isRegionTool, toolLabel } from "../src/editor/toolRegistry";
+import { TOOL_BY_ID, isRegionTool } from "../src/editor/toolRegistry";
 import type { EditorTool } from "../src/types/editor";
 
 describe("tool registry", () => {
@@ -13,22 +13,15 @@ describe("tool registry", () => {
     expect(TOOL_BY_ID.redact.description).toContain("remains extractable");
   });
 
-  it("no longer registers the retired table-region tool", () => {
-    expect((TOOL_BY_ID as Record<string, unknown>)["table-region"]).toBeUndefined();
-  });
-
-  it("returns the label for a known tool", () => {
-    expect(toolLabel("highlight")).toBe("Highlight");
-    expect(toolLabel("form-dropdown")).toBe("Dropdown");
-  });
-
-  it("falls back to the tool id when the tool is unknown", () => {
-    expect(toolLabel("nonexistent-tool" as EditorTool)).toBe("nonexistent-tool");
+  it("no longer registers retired tools", () => {
+    for (const retired of ["table-region", "form-text", "form-checkbox"]) {
+      expect((TOOL_BY_ID as Record<string, unknown>)[retired]).toBeUndefined();
+    }
   });
 
   it("identifies region placement tools", () => {
     expect(isRegionTool("whiteout")).toBe(true);
-    expect(isRegionTool("form-text")).toBe(true);
+    expect(isRegionTool("shape")).toBe(true);
   });
 
   it("returns false for non-region and unknown tools", () => {
