@@ -190,11 +190,13 @@ describe("COUNTEREXAMPLES found by Z3 and confirmed on the shipped code", () => 
     const Z3 = await z3();
     const sort = Z3.Float.sort64();
     const rm = Z3.FloatRM.RNE();
-    const [head, y, tolerance] = ["head", "y", "tolerance"].map((name) => Z3.Float.const(name, sort));
+    const [head, y] = ["head", "y"].map((name) => Z3.Float.const(name, sort));
     const finite = (value: typeof head) => Z3.And(Z3.Not(value.isNaN()), Z3.Not(value.isInf()));
+    // One witness is enough: a 5pt item, whose tolerance is Math.max(4, 5 * 0.6) = 4.
+    const itemHeight = 5;
+    const tolerance = Z3.Float.val(Math.max(4, itemHeight * 0.6), sort);
     const assumptions = [
-      finite(head), finite(y), finite(tolerance),
-      tolerance.ge(Z3.Float.val(4, sort)), tolerance.le(Z3.Float.val(1e6, sort)),
+      finite(head), finite(y),
       head.ge(y), // rows are scanned top-down, so every row head is at or above the item
     ];
     // Original: |head - y| <= tolerance. Binary search on main: head <= y + tolerance.
@@ -203,14 +205,14 @@ describe("COUNTEREXAMPLES found by Z3 and confirmed on the shipped code", () => 
     const { result, model } = await check(Z3, assumptions, original.eq(binarySearch));
     expect(result).toBe("sat");
     const value = (expr: typeof head) => (model!.eval(expr) as unknown as { value: () => number }).value();
-    const [h, itemY, tol] = [value(head), value(y), value(tolerance)];
+    const [h, itemY] = [value(head), value(y)];
+    const tol = Math.max(4, itemHeight * 0.6);
     expect(h - itemY <= tol).not.toBe(h <= itemY + tol);
-    // Replay on rows: the head row, then an item whose tolerance is `tol` (height = tol / 0.6 > 4/0.6).
+    // Replay on rows: the head row, then the item Z3 chose.
     const items: TextItem[] = [
       { str: "head", pageIndex: 0, rect: { x: 0, y: h, width: 10, height: 1 } },
-      { str: "item", pageIndex: 0, rect: { x: 20, y: itemY, width: 10, height: tol / 0.6 } },
+      { str: "item", pageIndex: 0, rect: { x: 20, y: itemY, width: 10, height: itemHeight } },
     ];
-    fc.pre(Math.max(4, items[1].rect.height * 0.6) === tol);
     const text = (rows: TextItem[][]) => rows.map((row) => row.map((entry) => entry.str).join(" ")).join("\n");
     expect(new ExportPipeline().toText(items, [])).toBe(text(referenceGroupRows(items)));
   });
