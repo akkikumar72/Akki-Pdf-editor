@@ -121,6 +121,11 @@ function readPdfFontMeta(
   return meta;
 }
 
+// pdf-lib yields to the event loop every `objectsPerTick` objects (50 by
+// default) with setTimeout(0), which browsers clamp to 4ms: a 500-page save
+// spent most of its time idle. The bytes are the same either way.
+const SAVE_OPTIONS = { useObjectStreams: false, objectsPerTick: 10_000 };
+
 const PDF_JS_OPTIONS = {
   cMapUrl: "/pdfjs/cmaps/",
   standardFontDataUrl: "/pdfjs/standard_fonts/",
@@ -289,7 +294,7 @@ export class PdfEngine {
   async createBlankDocument(name = "blank-document.pdf", size: [number, number] = [612, 792]): Promise<LoadedPdf> {
     const pdf = await PDFDocument.create();
     pdf.addPage(size);
-    const bytes = new Uint8Array(await pdf.save({ useObjectStreams: false }));
+    const bytes = new Uint8Array(await pdf.save(SAVE_OPTIONS));
     return {
       name,
       bytes,
@@ -304,14 +309,14 @@ export class PdfEngine {
     /* v8 ignore next -- pdf-lib never round-trips a 0-page document, so the page lookup always resolves and the size fallback is unreachable */
     const currentSize = pages[Math.max(0, Math.min(index, pages.length - 1))]?.getSize() ?? { width: 612, height: 792 };
     pdf.insertPage(Math.max(0, Math.min(index + 1, pages.length)), [currentSize.width, currentSize.height]);
-    return new Uint8Array(await pdf.save({ useObjectStreams: false }));
+    return new Uint8Array(await pdf.save(SAVE_OPTIONS));
   }
 
   async deletePage(originalBytes: Uint8Array, index: number) {
     const pdf = await PDFDocument.load(originalBytes);
     if (pdf.getPageCount() <= 1) throw new Error("Cannot delete the only page.");
     pdf.removePage(index);
-    return new Uint8Array(await pdf.save({ useObjectStreams: false }));
+    return new Uint8Array(await pdf.save(SAVE_OPTIONS));
   }
 
   async rotatePage(originalBytes: Uint8Array, index: number, amount = 90) {
@@ -319,7 +324,7 @@ export class PdfEngine {
     const page = pdf.getPage(index);
     const current = page.getRotation().angle;
     page.setRotation(degrees((current + amount) % 360));
-    return new Uint8Array(await pdf.save({ useObjectStreams: false }));
+    return new Uint8Array(await pdf.save(SAVE_OPTIONS));
   }
 
   /**
@@ -372,7 +377,7 @@ export class PdfEngine {
     }
 
     return {
-      bytes: new Uint8Array(await pdf.save({ useObjectStreams: false })),
+      bytes: new Uint8Array(await pdf.save(SAVE_OPTIONS)),
       cropBounds,
     };
   }
@@ -636,7 +641,7 @@ export class PdfEngine {
       }
     }
 
-    return pdf.save({ useObjectStreams: false });
+    return pdf.save(SAVE_OPTIONS);
   }
 }
 
