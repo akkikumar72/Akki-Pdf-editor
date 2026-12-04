@@ -209,4 +209,22 @@ describe("collapseSupersededPaintRuns index", () => {
     ]);
     expect(collapsed.map((entry) => entry.str)).toEqual(["new", "next"]);
   });
+  it("looks only at nearby line bands on a page with many lines", () => {
+    const lines = Array.from({ length: 12 }, (_, index) => item({ str: `line ${index}`, rect: { x: 10, y: 700 - index * 20, width: 40, height: 12 } }));
+    const collapsed = collapseSupersededPaintRuns([
+      ...lines,
+      // Too far right to join line 5: a second run in the same band.
+      item({ str: "far", rect: { x: 300, y: 600, width: 40, height: 12 } }),
+      // Overlaps line 5's run without restarting it, so it joins at gap 0.
+      item({ str: "overlap", rect: { x: 30, y: 600, width: 40, height: 12 } }),
+      item({ str: "repaint", rect: { x: 10, y: 480, width: 40, height: 12 } }),
+    ]);
+    expect(collapsed.map((entry) => entry.str)).toEqual([
+      ...lines.slice(0, 6).map((entry) => entry.str),
+      "overlap",
+      ...lines.slice(6, 11).map((entry) => entry.str),
+      "repaint",
+      "far",
+    ]);
+  });
 });
