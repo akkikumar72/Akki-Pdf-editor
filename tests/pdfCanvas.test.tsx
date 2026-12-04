@@ -14,21 +14,10 @@ import type {
 // ---------------------------------------------------------------------------
 // react-pdf mock: render the real DOM classes PdfCanvas queries against
 // (.react-pdf__Page__canvas + .react-pdf__Page__textContent), invoke the
-// document/page success callbacks so onDocumentLoad + setIsPageRendered fire.
+// page success callback so setIsPageRendered fires.
 // ---------------------------------------------------------------------------
 vi.mock("react-pdf", () => {
-  const Document = ({
-    children,
-    onLoadSuccess,
-  }: {
-    children?: ReactNode;
-    onLoadSuccess?: (pdf: { numPages: number }) => void;
-  }) => {
-    useEffect(() => {
-      onLoadSuccess?.({ numPages: 3 });
-    }, [onLoadSuccess]);
-    return <div data-testid="rpdf-document">{children}</div>;
-  };
+  const Document = ({ children }: { children?: ReactNode }) => <div data-testid="rpdf-document">{children}</div>;
   const Page = ({ onRenderSuccess }: { onRenderSuccess?: () => void }) => {
     useEffect(() => {
       // Defer so it lands after the parent's reset effect (which sets
@@ -125,7 +114,6 @@ function makeProps(overrides: Partial<Props> = {}): Props {
     selectedIds: [],
     stageRef,
     textItems: [],
-    onDocumentLoad: vi.fn(),
     onNotice: vi.fn(),
     onOperationAdd: vi.fn(),
     onOperationsAdd: vi.fn(),
@@ -254,12 +242,10 @@ afterEach(() => {
 });
 
 describe("PdfCanvas - render + load callbacks", () => {
-  it("renders the document chrome and invokes onDocumentLoad and page render", async () => {
-    const onDocumentLoad = vi.fn();
-    const { container } = renderCanvas({ onDocumentLoad });
+  it("renders the document chrome and page render", async () => {
+    const { container } = renderCanvas();
     expect(container.querySelector(".canvas-workbench")).toBeTruthy();
-    await waitFor(() => expect(onDocumentLoad).toHaveBeenCalledWith({ numPages: 3 }));
-    expect(container.querySelector(".react-pdf__Page__canvas")).toBeTruthy();
+    await waitFor(() => expect(container.querySelector(".react-pdf__Page__canvas")).toBeTruthy());
   });
 
   it("defaults page size when pageSize prop is omitted", () => {

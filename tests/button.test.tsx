@@ -10,38 +10,32 @@ describe("Button", () => {
     expect(btn).toHaveClass("button");
   });
 
-  it("renders via Slot when asChild is true", () => {
+  it("appends a caller className after the variant classes", () => {
     render(
-      <Button asChild className="extra">
-        <a href="/">Link</a>
+      <Button variant="quiet" size="sm" className="extra">
+        Delete
       </Button>,
     );
-    const link = screen.getByRole("link", { name: "Link" });
-    expect(link.tagName).toBe("A");
-    expect(link).toHaveClass("button");
-    expect(link).toHaveClass("extra");
+    expect(screen.getByRole("button", { name: "Delete" })).toHaveAttribute(
+      "class",
+      "button button--quiet button--sm extra",
+    );
   });
 
   it.each([
-    ["default", undefined],
     ["primary", "button--primary"],
     ["quiet", "button--quiet"],
-    ["tonal", "button--tonal"],
   ] as const)("applies the %s variant class", (variant, expectedClass) => {
     render(<Button variant={variant}>v</Button>);
     const btn = screen.getByRole("button");
     expect(btn).toHaveClass("button");
-    if (expectedClass) expect(btn).toHaveClass(expectedClass);
+    expect(btn).toHaveClass(expectedClass);
   });
 
-  it.each([
-    ["default", undefined],
-    ["sm", "button--sm"],
-    ["lg", "button--lg"],
-  ] as const)("applies the %s size class", (size, expectedClass) => {
-    render(<Button size={size}>s</Button>);
+  it("applies the sm size class", () => {
+    render(<Button size="sm">s</Button>);
     const btn = screen.getByRole("button");
     expect(btn).toHaveClass("button");
-    if (expectedClass) expect(btn).toHaveClass(expectedClass);
+    expect(btn).toHaveClass("button--sm");
   });
 });

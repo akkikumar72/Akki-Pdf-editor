@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   assertValidFormFieldOperation,
   DEFAULT_FORM_FIELD_APPEARANCE,
+  FORM_FIELD_LABELS,
   FormFieldValidationError,
-  formFieldLabel,
   isValidDateFieldValue,
   normalizeFormFieldOperation,
   normalizeFormFieldOptions,
@@ -40,7 +40,7 @@ describe("form field normalization", () => {
     ["date", "Date field"],
     ["signature", "Signature field"],
   ])("labels %s controls", (kind, label) => {
-    expect(formFieldLabel(kind)).toBe(label);
+    expect(FORM_FIELD_LABELS[kind]).toBe(label);
   });
 
   it("trims, drops blanks, and de-duplicates options without changing order", () => {

@@ -12,6 +12,15 @@ export function downloadBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+export function readFileAsDataUrl(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => resolve(String(reader.result));
+    reader.readAsDataURL(file);
+  });
+}
+
 export function dataUrlToBytes(dataUrl: string) {
   const [header = "", base64 = ""] = dataUrl.split(",");
   if (!/^data:/i.test(header) || !base64) {

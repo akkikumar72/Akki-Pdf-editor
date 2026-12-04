@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { InlineInputDescriptor } from "../editor/operationFactory";
 import type { ViewportRect } from "../types/editor";
+import { cycleFocus } from "../utils/focusCycle";
 import { clampToolbarLeft, getToolbarPlacement, TOOLBAR_FALLBACK_HEIGHT_PX } from "../utils/toolbarPlacement";
 import { Button } from "./ui/button";
 
@@ -66,15 +67,7 @@ export function InlineInputPopover({ request, pageWidth, scale }: InlineInputPop
     }
     if (event.key !== "Tab") return;
     /* v8 ignore next -- popoverRef is attached to the always-rendered root div, so the optional-chaining null branch never executes */
-    const focusable = Array.from(popoverRef.current?.querySelectorAll<HTMLElement>("input, textarea, select, button") ?? []);
-    /* v8 ignore next -- the popover always renders at least one field and the Cancel/Confirm buttons, so this guard never executes */
-    if (focusable.length === 0) return;
-    const currentIndex = focusable.indexOf(document.activeElement as HTMLElement);
-    event.preventDefault();
-    const nextIndex = event.shiftKey
-      ? (currentIndex - 1 + focusable.length) % focusable.length
-      : (currentIndex + 1) % focusable.length;
-    focusable[nextIndex]?.focus();
+    cycleFocus(event, Array.from(popoverRef.current?.querySelectorAll<HTMLElement>("input, textarea, select, button") ?? []));
   };
 
   return (

@@ -4,7 +4,6 @@ import { getToolHint } from "../editor/toolHints";
 type CanvasHintBannerProps = {
   tool: EditorTool;
   drawing: boolean;
-  offPage?: boolean;
 };
 
 /**
@@ -12,15 +11,11 @@ type CanvasHintBannerProps = {
  * it tells the user how to perform the current tool's action and switches copy
  * once they start a drag-to-draw. Driven purely by active-tool + drag state.
  */
-export function CanvasHintBanner({ tool, drawing, offPage = false }: CanvasHintBannerProps) {
+export function CanvasHintBanner({ tool, drawing }: CanvasHintBannerProps) {
   const hint = getToolHint(tool);
   if (!hint) return null;
 
-  const message = offPage
-    ? "Looks like you clicked outside the page? Please try clicking a location inside the page"
-    : drawing && hint.drawing
-      ? hint.drawing
-      : hint.armed;
+  const message = drawing && hint.drawing ? hint.drawing : hint.armed;
 
   return (
     <div className="canvas-hint" role="status" aria-live="polite" data-drawing={drawing ? "true" : undefined}>

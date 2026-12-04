@@ -1,11 +1,15 @@
 import { render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { AppShell } from "../src/components/AppShell";
+
+const passThrough = (stage: ReactNode) => stage;
 
 describe("AppShell", () => {
   it("renders all regions and children", () => {
     render(
       <AppShell
+        wrapStage={passThrough}
         header={<div>HEADER</div>}
         rail={<div>RAIL</div>}
         inspector={<div>INSPECTOR</div>}
@@ -25,7 +29,7 @@ describe("AppShell", () => {
 
   it("renders without the optional inspector", () => {
     render(
-      <AppShell header={<div>HEADER</div>} rail={<div>RAIL</div>} status={<div>STATUS</div>}>
+      <AppShell wrapStage={passThrough} header={<div>HEADER</div>} rail={<div>RAIL</div>} status={<div>STATUS</div>}>
         <div>CANVAS</div>
       </AppShell>,
     );
@@ -58,7 +62,7 @@ describe("AppShell", () => {
 
 it("reserves the studio sidebar for tools while keeping the canvas landmark", () => {
   render(
-    <AppShell studio header={<div>Header</div>} rail={<div>Tools</div>} status={<div>Status</div>}>
+    <AppShell wrapStage={passThrough} header={<div>Header</div>} rail={<div>Tools</div>} status={<div>Status</div>}>
       <div>Page</div>
     </AppShell>,
   );

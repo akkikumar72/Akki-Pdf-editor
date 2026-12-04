@@ -119,24 +119,31 @@ export async function closeStorageConnection() {
   }
 }
 
-export async function saveSession(session: SessionSaveInput) {
+async function read<T>(store: string, query: (objectStore: IDBObjectStore) => IDBRequest<T>) {
+  const db = await openDb();
+  return new Promise<T>((resolve, reject) => {
+    const request = query(db.transaction(store, "readonly").objectStore(store));
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function write(store: string, change: (objectStore: IDBObjectStore) => void) {
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).put(session);
+    const tx = db.transaction(store, "readwrite");
+    change(tx.objectStore(store));
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
 }
 
+export async function saveSession(session: SessionSaveInput) {
+  await write(STORE, (objectStore) => objectStore.put(session));
+}
+
 export async function listSessions(): Promise<SessionSummary[]> {
-  const db = await openDb();
-  const sessions = await new Promise<SavedSession[]>((resolve, reject) => {
-    const tx = db.transaction(STORE, "readonly");
-    const request = tx.objectStore(STORE).getAll();
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
+  const sessions = await read<SavedSession[]>(STORE, (objectStore) => objectStore.getAll());
   return sessions
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .map((session) => {
@@ -156,45 +163,20 @@ export async function listSessions(): Promise<SessionSummary[]> {
 }
 
 export async function getLatestSession(): Promise<SavedSession | undefined> {
-  const db = await openDb();
-  const sessions = await new Promise<SavedSession[]>((resolve, reject) => {
-    const tx = db.transaction(STORE, "readonly");
-    const request = tx.objectStore(STORE).getAll();
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
+  const sessions = await read<SavedSession[]>(STORE, (objectStore) => objectStore.getAll());
   return normalizeSession(sessions.sort((a, b) => b.updatedAt - a.updatedAt)[0]);
 }
 
 export async function getSession(id: string): Promise<SavedSession | undefined> {
-  const db = await openDb();
-  const session = await new Promise<SavedSession | undefined>((resolve, reject) => {
-    const tx = db.transaction(STORE, "readonly");
-    const request = tx.objectStore(STORE).get(id);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  return normalizeSession(session);
+  return normalizeSession(await read<SavedSession | undefined>(STORE, (objectStore) => objectStore.get(id)));
 }
 
 export async function deleteSession(id: string) {
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).delete(id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  await write(STORE, (objectStore) => objectStore.delete(id));
 }
 
 export async function clearSessions() {
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).clear();
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  await write(STORE, (objectStore) => objectStore.clear());
 }
 
 /**
@@ -212,32 +194,14 @@ export type SavedSignature = {
 };
 
 export async function saveSignature(signature: SavedSignature) {
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(SIGNATURE_STORE, "readwrite");
-    tx.objectStore(SIGNATURE_STORE).put(signature);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  await write(SIGNATURE_STORE, (objectStore) => objectStore.put(signature));
 }
 
 export async function listSignatures(): Promise<SavedSignature[]> {
-  const db = await openDb();
-  const signatures = await new Promise<SavedSignature[]>((resolve, reject) => {
-    const tx = db.transaction(SIGNATURE_STORE, "readonly");
-    const request = tx.objectStore(SIGNATURE_STORE).getAll();
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
+  const signatures = await read<SavedSignature[]>(SIGNATURE_STORE, (objectStore) => objectStore.getAll());
   return signatures.sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export async function deleteSignature(id: string) {
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(SIGNATURE_STORE, "readwrite");
-    tx.objectStore(SIGNATURE_STORE).delete(id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  await write(SIGNATURE_STORE, (objectStore) => objectStore.delete(id));
 }

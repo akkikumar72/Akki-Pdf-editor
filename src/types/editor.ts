@@ -299,22 +299,11 @@ export type DocumentFontInfo = {
 
 export type DocumentFonts = Record<string, DocumentFontInfo>;
 
-export type PageRenderInfo = {
-  pageIndex: number;
-  width: number;
-  height: number;
-  scale: number;
-};
-
 export type LoadedPdf = {
   name: string;
   bytes: Uint8Array;
   pageCount: number;
   fingerprint?: string;
-};
-
-export type EditorDocument = LoadedPdf & {
-  textItems: TextItem[];
 };
 
 export type ExportFormat = "pdf" | "txt" | "csv" | "xlsx";

@@ -65,7 +65,6 @@ export function useEditorController() {
   }, []);
 
   const selectedOperation = useMemo(() => getSelectedOperation(editState), [editState]);
-  const selectedOperations = useMemo(() => getSelectedOperations(editState), [editState]);
 
   const visibleOperations = useMemo(
     () => editState.operations.filter((operation) => operation.pageIndex === pageIndex),
@@ -204,14 +203,13 @@ export function useEditorController() {
   }, [loadPdfState]);
 
   const saveCurrentSession = useCallback(
-    async (silent = false) => {
+    async () => {
       if (!document) return;
       const sessionId = document.fingerprint ?? document.name;
-      const savedAt = Date.now();
       await saveSession({
         id: sessionId,
         name: document.name,
-        updatedAt: savedAt,
+        updatedAt: Date.now(),
         bytes: document.bytes,
         pageIndex,
         scale,
@@ -224,12 +222,6 @@ export function useEditorController() {
         },
       });
       await refreshRecentSessions();
-      /* v8 ignore next 3 -- saveCurrentSession is only invoked internally with silent=true (autosave + returnHome), so the visible-status branch is unreachable from the public API */
-      if (!silent) {
-        setStatus(
-          `${document.name} saved locally · ${new Date(savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
-        );
-      }
     },
     [
       document,
@@ -246,7 +238,7 @@ export function useEditorController() {
   useEffect(() => {
     if (!document) return;
     const timeout = window.setTimeout(() => {
-      saveCurrentSession(true).catch(() => undefined);
+      saveCurrentSession().catch(() => undefined);
     }, 600);
     return () => window.clearTimeout(timeout);
   }, [
@@ -324,7 +316,7 @@ export function useEditorController() {
   }, [refreshRecentSessions]);
 
   const returnHome = useCallback(async () => {
-    await saveCurrentSession(true).catch(() => undefined);
+    await saveCurrentSession().catch(() => undefined);
     setDocument(null);
     setTextItems([]);
     setDocumentFonts({});
@@ -664,7 +656,6 @@ export function useEditorController() {
     recentSessions,
     editState,
     selectedOperation,
-    selectedOperations,
     visibleOperations,
     pageStageRef,
     dispatch,

@@ -45,6 +45,7 @@ import { SignaturePicker } from "./SignaturePicker";
 import { useTextPreview, useTextPreviewDispatch } from "../state/textPreviewContext";
 import { pdfPointToViewport, pdfRectToViewport, viewportPointToPdf, viewportRectToPdf } from "../utils/coordinates";
 import { sampleTextBackgroundColor, sampleTextColor, sampleTextFontWeight } from "../utils/canvasTextStyleSampling";
+import { readFileAsDataUrl } from "../utils/download";
 import { validateImageFile } from "../utils/fileValidation";
 import { createId } from "../utils/ids";
 import {
@@ -79,7 +80,6 @@ type PdfCanvasProps = {
   selectedIds: string[];
   stageRef: MutableRefObject<HTMLDivElement | null>;
   textItems: TextItem[];
-  onDocumentLoad?: (proxy: unknown) => void;
   /** Reports how many operations are moving in the live drag (0 when idle), for the "Moving N objects" status. */
   onDraggingChange?: (count: number) => void;
   onNotice?: (message: string) => void;
@@ -195,15 +195,6 @@ function createInkFragment(
   return { ...operation, id: createId("ink"), points: normalizedPoints, rect };
 }
 
-function readFileAsDataUrl(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error);
-    reader.onload = () => resolve(String(reader.result));
-    reader.readAsDataURL(file);
-  });
-}
-
 export function PdfCanvas({
   activeTool,
   disabled = false,
@@ -218,7 +209,6 @@ export function PdfCanvas({
   selectedIds,
   stageRef,
   textItems,
-  onDocumentLoad,
   onDraggingChange,
   onNotice,
   onOperationAdd,
@@ -1017,12 +1007,9 @@ export function PdfCanvas({
 
   const isEditingSelectedText =
     selectedOperation?.type === "text" && editingTextId === selectedOperation.id;
-  const selectedToolbarProps = selectedOperation && liveSelectedOperation
+  const selectedToolbarProps = selectedOperation
     ? {
         operation: selectedOperation,
-        pageWidth,
-        rect: pdfRectToViewport(liveSelectedOperation.rect, pageHeight, scale),
-        scale,
         moveModeActive: moveModeOperationId === selectedOperation.id,
         onDelete: onOperationRemove,
         onDuplicate: (operation: EditOperation) => onOperationAdd(cloneOperation(operation)),
@@ -1072,7 +1059,6 @@ export function PdfCanvas({
         ) : selectedToolbarProps ? (
           <FloatingOperationToolbar
             {...selectedToolbarProps}
-            variant="contextual"
             onDone={isEditingSelectedText ? handleTextCommit : undefined}
           />
         ) : selectedPageOperations.length > 1 ? (
@@ -1124,11 +1110,7 @@ export function PdfCanvas({
           onPointerLeave={() => setEraserHover(null)}
           onClick={handleStageClick}
         >
-          <Document
-            file={pdfFile}
-            loading={<div className="pdf-loading">Rendering PDF...</div>}
-            onLoadSuccess={onDocumentLoad}
-          >
+          <Document file={pdfFile} loading={<div className="pdf-loading">Rendering PDF...</div>}>
             <Page
               pageNumber={pageIndex + 1}
               scale={scale}

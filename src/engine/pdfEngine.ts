@@ -641,4 +641,3 @@ export class PdfEngine {
 }
 
 export const pdfEngine = new PdfEngine();
-export { PDF_JS_OPTIONS };

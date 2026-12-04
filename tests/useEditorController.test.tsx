@@ -643,16 +643,6 @@ describe("operation actions", () => {
     expect(result.current.status).toBe("2 objects removed");
   });
 
-  it("selectedOperations exposes every selected operation", async () => {
-    const { result } = renderHook(() => useEditorController());
-    await act(async () => {
-      result.current.addOperation(textOp());
-      result.current.addOperation(textOp({ id: "text_2" }));
-      result.current.dispatch({ type: "select", ids: ["text_1", "text_2"] });
-    });
-    expect(result.current.selectedOperations.map((op) => op.id)).toEqual(["text_1", "text_2"]);
-  });
-
   it("removeOperations removes a batch and sets a count status", async () => {
     const { result } = renderHook(() => useEditorController());
     await act(async () => {

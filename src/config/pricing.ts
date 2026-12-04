@@ -47,7 +47,6 @@ export const SOURCE_LINKS = getSourceLinks(
   import.meta.env.VITE_SOURCE_REPOSITORY_URL,
   import.meta.env.VITE_SOURCE_COMMIT_SHA,
 );
-export const SOURCE_REPOSITORY_URL = SOURCE_LINKS.repositoryUrl;
 export const SOURCE_VERSION_URL = SOURCE_LINKS.versionUrl;
 export const LICENSE_URL = SOURCE_LINKS.licenseUrl;
 export function getSourceLinkLabel(isVersionPinned: boolean): string {
