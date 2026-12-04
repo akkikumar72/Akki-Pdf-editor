@@ -1,6 +1,6 @@
 // Every fixed bug that lives in a React component, hook or DOM helper, as a
 // property. The harnesses mirror the example tests for each area.
-import { act, fireEvent, render, renderHook, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, waitFor, within } from "@testing-library/react";
 import fc from "fast-check";
 import { useEffect, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -89,10 +89,12 @@ vi.mock("../../src/utils/fileValidation", async (importOriginal) => {
 });
 
 import { ErrorBoundary } from "../../src/components/ErrorBoundary";
+import { fontFamilyPatch } from "../../src/components/fontFamilyPatch";
 import { Inspector } from "../../src/components/Inspector";
 import { OperationOverlay } from "../../src/components/OperationOverlay";
 import { PdfCanvas } from "../../src/components/PdfCanvas";
 import { SignatureModal } from "../../src/components/SignatureModal";
+import { NEW_TEXT_PLACEHOLDER } from "../../src/editor/operationFactory";
 import { getToolHint } from "../../src/editor/toolHints";
 import { TOOL_BY_ID } from "../../src/editor/toolRegistry";
 import { pdfEngine } from "../../src/engine/pdfEngine";
@@ -692,6 +694,71 @@ describe("stray-op-after-drag b5f77b3, 974ee31", () => {
         inputClick.mockRestore();
       }),
       { numRuns: 30 },
+    );
+  });
+});
+
+describe("placeholder-discard 974ee31", () => {
+  beforeEach(installStageStubs);
+
+  const textBox = (text: string, replacement: boolean): TextOperation => ({
+    id: "text-1", type: "text", pageIndex: 0, rect: { x: 50, y: 600, width: 160, height: 18 }, createdAt: 1,
+    text, fontFamily: "Helvetica", fontSize: 14, color: "#111111", align: "left",
+    ...(replacement ? { whiteout: true, sourceCoverRect: { x: 50, y: 600, width: 120, height: 30 } } : {}),
+  });
+  const textValue = fc.oneof(
+    fc.constantFrom("", " ", "\n", NEW_TEXT_PLACEHOLDER, ` ${NEW_TEXT_PLACEHOLDER} `),
+    fc.string({ maxLength: 8 }),
+  );
+
+  it("ending an edit removes a new box left empty or at its placeholder, and never a replacement", async () => {
+    await fc.assert(
+      fc.asyncProperty(textValue, fc.boolean(), async (text, replacement) => {
+        const op = textBox(text, replacement);
+        const { view, props, stage } = renderCanvas({ activeTool: "text", operations: [op], selectedIds: [op.id] });
+        fireEvent.pointerDown(view.container.querySelector(".operation--text")!, { clientX: 60, clientY: 610, pointerId: 1 });
+        fireEvent.pointerUp(stage);
+        view.rerender(<PdfCanvas {...props} operations={[op]} selectedIds={[]} />);
+        const untouched = text.trim() === "" || text.trim() === NEW_TEXT_PLACEHOLDER;
+        if (!replacement && untouched) {
+          await waitFor(() => expect(props.onOperationRemove).toHaveBeenCalledWith(op.id));
+        } else {
+          await waitFor(() => expect(view.container.querySelector(".operation--text.is-editing")).toBeNull());
+          expect(props.onOperationRemove).not.toHaveBeenCalled();
+        }
+        view.unmount();
+      }),
+      { numRuns: 25 },
+    );
+  });
+});
+
+describe("stale-embedded-font 24772c9 (0e43fcc)", () => {
+  beforeEach(installStageStubs);
+
+  it("after a catalog font is picked, the overlay never keeps the document's embedded face", () => {
+    fc.assert(
+      fc.property(fc.constantFrom("Helvetica", "Times-Roman", "Courier", "Inter", "Georgia"), fc.stringMatching(/^[A-Za-z0-9_]{1,8}$/), (family, key) => {
+        const embedded: TextOperation = {
+          id: "text-2", type: "text", pageIndex: 0, rect: { x: 50, y: 600, width: 160, height: 18 }, createdAt: 1,
+          text: "Total", fontFamily: "Inter", fontSize: 14, color: "#111111", align: "left",
+          embeddedFontKey: key, cssFontFamily: `"Embedded ${key}"`, detectedFontName: `${key}-Bold`,
+        };
+        const patch = fontFamilyPatch(family);
+        const picked = { ...embedded, ...patch } as TextOperation;
+        expect(picked.fontFamily).toBe(family);
+        expect([picked.embeddedFontKey, picked.cssFontFamily, picked.detectedFontName]).toEqual([undefined, undefined, undefined]);
+        const documentFonts = { [key]: { key, bytes: new Uint8Array([1, 2, 3]) } };
+        const { view, props } = renderCanvas({ operations: [embedded], documentFonts });
+        const renderedFamily = () => (view.container.querySelector(".operation--text") as HTMLElement).style.fontFamily;
+        // Not vacuous: before the pick the overlay does use the embedded face.
+        expect(renderedFamily()).toMatch(/akkiembed-/);
+        // Same render as the pick, before any effect has cleared the cached face.
+        view.rerender(<PdfCanvas {...props} operations={[picked]} documentFonts={documentFonts} />);
+        expect(renderedFamily()).not.toMatch(/akkiembed-/);
+        view.unmount();
+      }),
+      { numRuns: 25 },
     );
   });
 });
