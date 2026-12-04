@@ -1150,3 +1150,199 @@ describe("error-boundary 2fd4c03", () => {
     }
   });
 });
+
+describe("native-img-drag 5657f47", () => {
+  beforeEach(installStageStubs);
+  const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+  it("no image or signature overlay can start a native browser drag that steals the move gesture", () => {
+    fc.assert(
+      fc.property(fc.array(fc.constantFrom("image", "signature"), { minLength: 1, maxLength: 4 }), fc.boolean(), (kinds, selected) => {
+        const operations: EditOperation[] = kinds.map((kind, index) => {
+          const base = { id: `${kind}-${index}`, pageIndex: 0, rect: { x: 40 + index * 120, y: 400, width: 100, height: 60 }, createdAt: 1 };
+          return kind === "image"
+            ? { ...base, type: "image", dataUrl: PNG, mimeType: "image/png" }
+            : { ...base, type: "signature", mode: "image", value: PNG, color: "#000", fontFamily: "Caveat" };
+        });
+        const { view } = renderCanvas({ operations, selectedIds: selected ? [operations[0].id] : [] });
+        const images = [...view.container.querySelectorAll(".page-stage img")];
+        expect(images.length).toBeGreaterThanOrEqual(kinds.length);
+        for (const image of images) expect(image.getAttribute("draggable")).toBe("false");
+        view.unmount();
+      }),
+      { numRuns: 25 },
+    );
+  });
+});
+
+describe("busy-disable (pointer) 765b56d", () => {
+  beforeEach(installStageStubs);
+
+  it("a disabled canvas is inert, whatever the tool, so the browser routes no pointer input to it", () => {
+    fc.assert(
+      fc.property(fc.constantFrom(...ALL_TOOLS), fc.boolean(), (tool, disabled) => {
+        const { view } = renderCanvas({ activeTool: tool, disabled });
+        const inertRoots = view.container.querySelectorAll("[inert]");
+        expect(inertRoots.length > 0).toBe(disabled);
+        if (disabled) expect([...inertRoots].some((node) => node.contains(view.container.querySelector(".page-stage")))).toBe(true);
+        view.unmount();
+      }),
+      { numRuns: 40 },
+    );
+  });
+});
+
+describe("text-layer-observer 4b92612, 2fd4c03, 246c0a6", () => {
+  beforeEach(installStageStubs);
+
+  it("style changes outside the PDF text layer never re-run the span scan", async () => {
+    const mutationTarget = fc.constantFrom(".react-pdf__Page__canvas", ".page-stage", ".operation");
+    await fc.assert(
+      fc.asyncProperty(fc.array(fc.tuple(mutationTarget, fc.integer({ min: 1, max: 99 })), { minLength: 1, maxLength: 6 }), async (mutations) => {
+        const cover = { x: 0, y: 600, width: 100, height: 100 };
+        const op: TextOperation = {
+          id: "replacement", type: "text", pageIndex: 0, rect: cover, sourceCoverRect: cover, createdAt: 1, text: "New",
+          fontFamily: "Helvetica", fontSize: 12, color: "#000", align: "left",
+        };
+        const { view } = renderCanvas({ operations: [op] });
+        const layer = view.container.querySelector(".react-pdf__Page__textContent")!;
+        const span = document.createElement("span");
+        let bounds = { left: 10, top: 100, right: 60, bottom: 150, width: 50, height: 50, x: 10, y: 100, toJSON() {} };
+        span.getBoundingClientRect = () => bounds as DOMRect;
+        await act(async () => {
+          layer.append(span);
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        await waitFor(() => expect(span.getAttribute("data-akki-suppressed")).toBe("true"));
+        // Out from under the cover: only a real text-layer change may re-scan it.
+        bounds = { left: 10, top: 700, right: 60, bottom: 740, width: 50, height: 40, x: 10, y: 700, toJSON() {} };
+        for (const [selector, value] of mutations) {
+          await act(async () => {
+            (view.container.querySelector(selector) as HTMLElement | null)?.style.setProperty("opacity", `0.${value}`);
+            await new Promise((resolve) => setTimeout(resolve, 0));
+          });
+        }
+        expect(span.getAttribute("data-akki-suppressed")).toBe("true");
+        view.unmount();
+      }),
+      { numRuns: 15 },
+    );
+  });
+});
+
+describe("png-export-chrome 92bfdea, 71b731a (PNG export since removed; the invariant stays)", () => {
+  it("what is selected or being edited never reaches an export", async () => {
+    const formats = ["pdf", "txt", "csv", "xlsx"] as const;
+    await fc.assert(
+      fc.asyncProperty(fc.constantFrom(...formats), fc.integer({ min: 1, max: 4 }).chain((count) => fc.tuple(fc.constant(count), fc.subarray([...Array(count).keys()]))), async (format, [count, picked]) => {
+        const { exportPipeline } = await import("../../src/engine/exportPipeline");
+        const exportCall = vi.mocked(exportPipeline.export);
+        exportCall.mockReset();
+        exportCall.mockResolvedValue({ skippedOperations: [] });
+        const hook = await openController();
+        const operations = Array.from({ length: count }, (_, index) => shapeOp({ id: `shape-${index}` }));
+        act(() => hook.result.current.addOperations(operations));
+        await act(async () => {
+          await hook.result.current.runExport(format);
+        });
+        act(() => hook.result.current.dispatch({ type: "select", ids: picked.map((index) => `shape-${index}`) }));
+        await act(async () => {
+          await hook.result.current.runExport(format);
+        });
+        const [first, second] = exportCall.mock.calls;
+        expect(second).toEqual(first);
+        expect(JSON.stringify(first)).not.toMatch(/selected|editing|guide|handle/i);
+        hook.unmount();
+      }),
+      { numRuns: 15 },
+    );
+  });
+});
+
+describe("pricing-copy 7b20a7f", () => {
+  it("the supporter tier always states its $29 suggestion and $10 minimum, and links out only to a valid checkout", async () => {
+    const { PricingRoute } = await import("../../src/routes/PricingRoute");
+    const { parsePolarCheckoutUrl } = await import("../../src/config/pricing");
+    const { MemoryRouter } = await import("react-router-dom");
+    fc.assert(
+      fc.property(fc.oneof(fc.constant(""), fc.webUrl(), fc.constantFrom("https://buy.polar.sh/polar_cl_abc123", "http://buy.polar.sh/polar_cl_abc", "https://buy.polar.sh/checkout/polar_c_x")), (configured) => {
+        vi.stubEnv("VITE_POLAR_SUPPORTER_CHECKOUT_URL", configured);
+        const view = render(<MemoryRouter><PricingRoute /></MemoryRouter>);
+        const page = within(view.container);
+        expect(page.getByText("$29")).toBeInTheDocument();
+        expect(page.getByText(/\$10 minimum/)).toBeInTheDocument();
+        const checkout = parsePolarCheckoutUrl(configured);
+        const links = [...view.container.querySelectorAll<HTMLAnchorElement>("a")].map((link) => link.href).filter((href) => href.includes("polar.sh"));
+        expect(links).toEqual(checkout ? [checkout] : []);
+        view.unmount();
+        vi.unstubAllEnvs();
+      }),
+      { numRuns: 30 },
+    );
+  });
+});
+
+describe("ribbon-escape 2fd4c03", () => {
+  it("wherever focus is inside the open history, Escape closes it and returns focus to the history button", async () => {
+    const { ToolRibbon } = await import("../../src/components/ToolRibbon");
+    const entries = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({ id: `h${index}`, label: `Edit ${index}`, timestamp: index, operations: [] }));
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 5 }), fc.nat(8), (count, tabs) => {
+        const noop = vi.fn();
+        const view = render(
+          <ToolRibbon
+            canRedo canUndo disabled={false} documentName="doc.pdf" historyEntries={entries(count)} scale={1} selectedIds={[]}
+            onExport={noop} onFit={noop} onDeletePage={noop} onFindReplace={noop} onHome={noop} onInsertPage={noop} onRedo={noop}
+            onRemove={noop} onRestoreHistory={noop} onRotate={noop} onRotatePage={noop} onUndo={noop} onZoomIn={noop} onZoomOut={noop}
+          />,
+        );
+        const page = within(view.container);
+        const trigger = page.getByTitle("Undo history");
+        fireEvent.click(trigger);
+        const dialog = page.getByRole("dialog");
+        const focusable = [...dialog.querySelectorAll<HTMLElement>("button, [tabindex]")];
+        const target = focusable[tabs % focusable.length] ?? dialog;
+        target.focus();
+        fireEvent.keyDown(target, { key: "Escape" });
+        expect(page.queryByRole("dialog")).toBeNull();
+        expect(document.activeElement).toBe(trigger);
+        view.unmount();
+      }),
+      { numRuns: 30 },
+    );
+  });
+});
+
+describe("escape-precedence 765b56d", () => {
+  it("Escape closes the narrow-screen sidebar only when nothing else claimed it", async () => {
+    const { WorkbenchSidebar } = await import("../../src/components/WorkbenchSidebar");
+    fc.assert(
+      fc.property(fc.integer({ min: 320, max: 1600 }), fc.boolean(), fc.constantFrom("All tools", "Pages", "Annotate", "Forms", "Sign", "History", "Export", "Help"), (width, claimed, panel) => {
+        vi.stubGlobal("innerWidth", width);
+        const noop = vi.fn();
+        const view = render(
+          <WorkbenchSidebar
+            activeTool="select" disabled={false} pageCount={2} scale={1} historyEntries={[]} canRedo={false} selectedCount={0}
+            pages={<div>Pages</div>} onToolChange={noop} onHome={noop} onFind={noop} onInsertPage={noop} onDeletePage={noop}
+            onRotatePage={noop} onRotateView={noop} onFit={noop} onZoomIn={noop} onZoomOut={noop} onUndo={noop} onRedo={noop}
+            onRestoreHistory={noop} onExport={noop} onProperties={noop} onDuplicate={noop} onRemove={noop}
+          />,
+        );
+        const page = within(view.container);
+        fireEvent.click(within(page.getByRole("navigation")).getByRole("button", { name: panel }));
+        const panelOpen = () => view.container.querySelector(".workspace-panel") !== null;
+        expect(panelOpen()).toBe(true);
+        const escape = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+        if (claimed) escape.preventDefault();
+        act(() => {
+          window.dispatchEvent(escape);
+        });
+        expect(panelOpen()).toBe(!(width < 1000 && !claimed));
+        view.unmount();
+        vi.unstubAllGlobals();
+      }),
+      { numRuns: 40 },
+    );
+  });
+});
