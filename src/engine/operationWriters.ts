@@ -163,8 +163,14 @@ export async function writeText(page: PDFPage, operation: TextOperation, opacity
     writeWhiteoutMask(page, operation.sourceCoverRect ?? operation.rect, operation.whiteoutColor ?? "#ffffff", 1);
   }
 
+  // The canvas uses `white-space: pre` with `line-height: 1`: each explicit
+  // line break starts a new line one font size lower, aligned on its own.
+  const lines = operation.text.split(/\r\n|[\n\f\r]/);
+  const drawnLines = lines.map(cleanForPdfEncoding);
   let font: PDFFont | null = null;
-  if (operation.embeddedFontKey && ctx.embeddedCovers(operation.embeddedFontKey, operation.text)) {
+  // Only the characters actually drawn need glyphs: line breaks never reach
+  // the font, and tabs are drawn as spaces.
+  if (operation.embeddedFontKey && ctx.embeddedCovers(operation.embeddedFontKey, drawnLines.join(""))) {
     font = await ctx.getReusedFont(operation.embeddedFontKey);
   }
   if (!font) {
@@ -177,12 +183,9 @@ export async function writeText(page: PDFPage, operation: TextOperation, opacity
   }
 
   const rect = operation.rect;
-  // The canvas uses `white-space: pre` with `line-height: 1`: each explicit
-  // line break starts a new line one font size lower, aligned on its own.
   // Every line is measured (the encodability probe) before any is drawn, so
   // an unencodable line skips the whole operation instead of half-drawing it.
-  const lines = operation.text.split(/\r\n|[\n\f\r]/);
-  const widths = lines.map((line) => font.widthOfTextAtSize(cleanForPdfEncoding(line), operation.fontSize));
+  const widths = drawnLines.map((line) => font.widthOfTextAtSize(line, operation.fontSize));
   const baseline = textBaselineDrawY(rect, operation.fontSize);
   lines.forEach((line, index) => {
     const slack = Math.max(0, rect.width - widths[index]);

@@ -530,6 +530,9 @@ export function useStagePointerGestures({
    * and no-ops.
    */
   const discardGesture = () => {
+    // No click follows a pointercancel, so nothing is left for the
+    // post-drag click guard to swallow; leaving it set ate the next real click.
+    dragMoved.current = false;
     setDraw(null);
     cancelInkPreviewFrame();
     inkSampler.current = null;
