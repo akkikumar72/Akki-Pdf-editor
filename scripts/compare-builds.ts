@@ -9,6 +9,8 @@
 // 3. Compare:   node scripts/compare-builds.ts [scenario]
 //    Report and differing screenshots go to artifacts/compare-builds/.
 //    COMPARE_SELF=1 compares the baseline with itself to measure run-to-run noise.
+//    COMPARE_HIDE="<css selectors>" hides regions that changed on purpose (on both
+//    builds, keeping their space) so the rest of each screen can still match.
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { PDFDocument, PDFArray, PDFRawStream, decodePDFRawStream } from "pdf-lib";
@@ -37,6 +39,7 @@ type Recorder = {
 type Scenario = { name: string; viewport: { width: number; height: number }; run: (r: Recorder) => Promise<void> };
 
 const FREEZE_CSS = `*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }`;
+const HIDE_CSS = process.env.COMPARE_HIDE ? `${process.env.COMPARE_HIDE} { visibility: hidden !important; }` : "";
 
 async function settle(page: Page) {
   await page.waitForLoadState("networkidle").catch(() => undefined);
@@ -105,6 +108,8 @@ async function runScenario(browser: Browser, target: Target, scenario: Scenario)
     base: TARGETS[target],
     cp: async (name, options = {}) => {
       await settle(page);
+      // Hidden only while capturing, so the journey can still click them.
+      const hidden = HIDE_CSS ? await page.addStyleTag({ content: HIDE_CSS }) : undefined;
       const png = await page.screenshot({
         fullPage: options.fullPage ?? false,
         animations: "disabled",
@@ -113,6 +118,7 @@ async function runScenario(browser: Browser, target: Target, scenario: Scenario)
       });
       const aria = await page.locator("body").ariaSnapshot();
       const dom = await domSignature(page);
+      await hidden?.evaluate((element) => element.remove());
       result.checkpoints.push({ name, png, aria, dom, url: new URL(page.url()).pathname });
     },
     step: async (name, action) => {

@@ -908,7 +908,8 @@ select:disabled {
 }
 
 .floating-toolbar__font-control {
-  min-width: 4.55rem;
+  /* As wide as the old picker, so the toolbar keeps its layout. */
+  width: 4.85rem;
   min-height: 2.15rem;
   padding: 0 var(--space-xs);
   border: 0;
