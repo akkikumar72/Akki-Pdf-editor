@@ -10,9 +10,13 @@ const DOM_TESTS = [
   "tests/signatureRaster.test.ts",
 ];
 
+// `bun run test:coverage:examples` drops the property suites and proofs:
+// coverage must reach 100% without random inputs.
+const EXAMPLES_ONLY = process.env.VITEST_EXAMPLES_ONLY ? ["tests/properties/**", "tests/proofs/**"] : [];
+
 export default defineConfig({
   test: {
-    exclude: ["**/node_modules/**", "**/dist/**", "tests/e2e/**"],
+    exclude: ["**/node_modules/**", "**/dist/**", "tests/e2e/**", ...EXAMPLES_ONLY],
     globals: true,
     setupFiles: "./tests/setup.ts",
     projects: [
@@ -22,7 +26,7 @@ export default defineConfig({
           name: "node",
           environment: "node",
           include: ["tests/**/*.test.ts"],
-          exclude: ["**/node_modules/**", "tests/e2e/**", ...DOM_TESTS],
+          exclude: ["**/node_modules/**", "tests/e2e/**", ...EXAMPLES_ONLY, ...DOM_TESTS],
         },
       },
       {
@@ -31,6 +35,7 @@ export default defineConfig({
           name: "dom",
           environment: "jsdom",
           include: ["tests/**/*.test.tsx", ...DOM_TESTS],
+          exclude: ["**/node_modules/**", "tests/e2e/**", ...EXAMPLES_ONLY],
         },
       },
     ],

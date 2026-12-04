@@ -147,6 +147,12 @@ describe("searchableTextItems", () => {
     expect(isTextItemReplaced(item(), [replacementOp()])).toBe(true);
   });
 
+  it("checks every cover on the item's page and none for a NaN page", () => {
+    const covers = [replacementOp({ sourceCoverRect: { x: 0, y: 0, width: 10, height: 10 } }), replacementOp({ id: "text_2" })];
+    expect(isTextItemReplaced(item(), covers)).toBe(true);
+    expect(isTextItemReplaced(item({ pageIndex: Number.NaN }), covers)).toBe(false);
+  });
+
   it("is false for non-text operations", () => {
     const whiteout: EditOperation = {
       id: "w1",
