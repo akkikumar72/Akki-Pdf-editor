@@ -1,4 +1,5 @@
 import { Document, Page } from "react-pdf";
+import "./pdfjsWorker";
 import { memo, useMemo } from "react";
 
 type PageRailProps = {

@@ -129,15 +129,24 @@ export function replacementCoverRect(operation: TextOperation): PdfRect | undefi
 }
 
 /**
- * True when an editor operation visually replaces or redacts this extracted
- * item, so Find must skip glyphs that are no longer visible in the editor.
+ * Extracted items Find can still match: drops every item an editor operation
+ * visually replaces or redacts, since those glyphs are no longer visible.
+ * Covers are grouped by page so each item is only tested against its own page.
  */
-export function isTextItemReplaced(item: TextItem, operations: EditOperation[]): boolean {
-  return operations.some((operation) => {
-    if (operation.pageIndex !== item.pageIndex) return false;
-    if (operation.type === "redaction") return isTextRectSignificantlyCovered(item.rect, operation.rect);
-    if (operation.type !== "text") return false;
-    const coverRect = replacementCoverRect(operation);
-    return coverRect ? isTextRectSignificantlyCovered(item.rect, coverRect) : false;
+export function searchableTextItems(textItems: TextItem[], operations: EditOperation[]): TextItem[] {
+  const coversByPage = new Map<number, PdfRect[]>();
+  for (const operation of operations) {
+    const cover = operation.type === "redaction"
+      ? operation.rect
+      : operation.type === "text" ? replacementCoverRect(operation) : undefined;
+    if (!cover) continue;
+    const covers = coversByPage.get(operation.pageIndex);
+    if (covers) covers.push(cover);
+    else coversByPage.set(operation.pageIndex, [cover]);
+  }
+  return textItems.filter((item) => {
+    // NaN never equals a page, so it must not find the NaN bucket either.
+    const covers = Number.isNaN(item.pageIndex) ? undefined : coversByPage.get(item.pageIndex);
+    return !covers?.some((cover) => isTextRectSignificantlyCovered(item.rect, cover));
   });
 }

@@ -89,24 +89,25 @@ export class ExportPipeline {
    * the cover stays visible.
    */
   private effectiveTextItems(textItems: TextItem[], operations: EditOperation[]): TextItem[] {
-    const sourceCoverRects: Array<{ pageIndex: number; rect: PdfRect }> = [];
-    const orderedCoverRects: Array<{ pageIndex: number; rect: PdfRect; operationIndex: number }> = [];
+    // Covers per page, in operation order, so each item only meets its own page.
+    const coversByPage = new Map<number, Array<{ rect: PdfRect; operationIndex: number }>>();
     const additions: Array<{ item: TextItem; operationIndex: number }> = [];
+    const addCover = (pageIndex: number, rect: PdfRect, operationIndex: number) => {
+      // NaN never equals a page, so a NaN-page cover can hide nothing.
+      if (Number.isNaN(pageIndex)) return;
+      const covers = coversByPage.get(pageIndex);
+      if (covers) covers.push({ rect, operationIndex });
+      else coversByPage.set(pageIndex, [{ rect, operationIndex }]);
+    };
 
     operations.forEach((operation, operationIndex) => {
       if (operation.type === "whiteout" || operation.type === "redaction") {
-        const cover = { pageIndex: operation.pageIndex, rect: operation.rect };
-        sourceCoverRects.push(cover);
-        orderedCoverRects.push({ ...cover, operationIndex });
+        addCover(operation.pageIndex, operation.rect, operationIndex);
       } else if (operation.type === "text") {
         // Shared with Find (see replacementCoverRect's own doc comment for
         // why this deliberately differs from the PDF writer's paint condition).
         const coverRect = replacementCoverRect(operation);
-        if (coverRect) {
-          const cover = { pageIndex: operation.pageIndex, rect: coverRect };
-          sourceCoverRects.push(cover);
-          orderedCoverRects.push({ ...cover, operationIndex });
-        }
+        if (coverRect) addCover(operation.pageIndex, coverRect, operationIndex);
         additions.push({
           item: { str: operation.text, pageIndex: operation.pageIndex, rect: operation.rect },
           operationIndex,
@@ -114,23 +115,13 @@ export class ExportPipeline {
       }
     });
 
-    const remaining = textItems.filter(
-      (item) =>
-        !sourceCoverRects.some(
-          (cover) =>
-            cover.pageIndex === item.pageIndex && isTextRectSignificantlyCovered(item.rect, cover.rect),
-        ),
-    );
+    const isCovered = (item: TextItem, after = -1) =>
+      coversByPage.get(item.pageIndex)?.some(
+        (cover) => cover.operationIndex > after && isTextRectSignificantlyCovered(item.rect, cover.rect),
+      ) ?? false;
+    const remaining = textItems.filter((item) => !isCovered(item));
     const visibleAdditions = additions
-      .filter(
-        ({ item, operationIndex }) =>
-          !orderedCoverRects.some(
-            (cover) =>
-              cover.operationIndex > operationIndex &&
-              cover.pageIndex === item.pageIndex &&
-              isTextRectSignificantlyCovered(item.rect, cover.rect),
-          ),
-      )
+      .filter(({ item, operationIndex }) => !isCovered(item, operationIndex))
       .map(({ item }) => item);
 
     return [...remaining, ...visibleAdditions];

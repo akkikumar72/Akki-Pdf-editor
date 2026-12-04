@@ -44,8 +44,9 @@ export function collectAlignmentLines({
     vertical.push(rect.left, rect.left + rect.width);
   }
 
+  const moving = new Set(movingIds);
   for (const operation of operations) {
-    if (movingIds.includes(operation.id) || operation.pageIndex !== pageIndex) continue;
+    if (moving.has(operation.id) || operation.pageIndex !== pageIndex) continue;
     const rect = pdfRectToViewport(operation.rect, pageHeight, scale);
     horizontal.push(rect.top, rect.top + rect.height);
     vertical.push(rect.left, rect.left + rect.width);

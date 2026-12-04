@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   findMatches,
-  isTextItemReplaced,
+  searchableTextItems,
   isTextRectSignificantlyCovered,
   replaceAllOccurrences,
 } from "../src/utils/textSearch";
@@ -123,7 +123,10 @@ describe("findMatches with length-changing case folds", () => {
   });
 });
 
-describe("isTextItemReplaced", () => {
+describe("searchableTextItems", () => {
+  const isTextItemReplaced = (textItem: TextItem, operations: EditOperation[]) =>
+    searchableTextItems([textItem], operations).length === 0;
+
   it("measures cover significance against the source text area", () => {
     const source = { x: 0, y: 0, width: 100, height: 10 };
     expect(isTextRectSignificantlyCovered(source, { x: 0, y: 0, width: 49, height: 10 })).toBe(false);

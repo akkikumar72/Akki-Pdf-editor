@@ -1,4 +1,5 @@
 import { Document, Page } from "react-pdf";
+import "./pdfjsWorker";
 import { Copy, Crop, ImagePlus, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {

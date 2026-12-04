@@ -210,10 +210,11 @@ export function editReducer(state: EditState, action: EditAction): EditState {
       );
     case "translate": {
       if (action.ids.length === 0) return state;
+      const moving = new Set(action.ids);
       return commit(
         state,
         state.operations.map((operation) =>
-          action.ids.includes(operation.id) ? translateOperation(operation, action.dx, action.dy) : operation,
+          moving.has(operation.id) ? translateOperation(operation, action.dx, action.dy) : operation,
         ),
         state.selectedIds,
         action.ids.length === 1 ? "Move edit" : `Moved ${action.ids.length} objects`,
@@ -231,11 +232,12 @@ export function editReducer(state: EditState, action: EditAction): EditState {
     }
     case "remove-many": {
       if (action.ids.length === 0) return state;
-      const operations = state.operations.filter((operation) => !action.ids.includes(operation.id));
+      const removed = new Set(action.ids);
+      const operations = state.operations.filter((operation) => !removed.has(operation.id));
       return commit(
         state,
         operations,
-        state.selectedIds.filter((id) => !action.ids.includes(id)),
+        state.selectedIds.filter((id) => !removed.has(id)),
         action.ids.length === 1 ? "Delete edit" : `Deleted ${action.ids.length} objects`,
       );
     }
@@ -358,5 +360,6 @@ export function getSelectedOperation(state: EditState) {
 }
 
 export function getSelectedOperations(state: EditState) {
-  return state.operations.filter((operation) => state.selectedIds.includes(operation.id));
+  const selected = new Set(state.selectedIds);
+  return state.operations.filter((operation) => selected.has(operation.id));
 }

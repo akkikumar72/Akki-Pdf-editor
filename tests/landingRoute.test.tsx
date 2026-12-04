@@ -38,8 +38,18 @@ vi.mock("../src/components/ToolHub", () => ({
   ),
 }));
 
+const prefetched = vi.hoisted(() => ({ editor: 0, engine: 0 }));
+vi.mock("../src/routes/EditorRoute", () => {
+  prefetched.editor += 1;
+  return { EditorRoute: () => null };
+});
+vi.mock("../src/engine/pdfEngine", () => {
+  prefetched.engine += 1;
+  return { pdfEngine: {} };
+});
+
 import { EditorContext } from "../src/state/editorContext";
-import { LandingRoute } from "../src/routes/LandingRoute";
+import { EDITOR_PREFETCH_DELAY_MS, LandingRoute } from "../src/routes/LandingRoute";
 
 function makeController(overrides: Partial<EditorController> = {}): EditorController {
   return {
@@ -75,6 +85,20 @@ afterEach(() => {
 });
 
 describe("LandingRoute", () => {
+  it("prefetches the editor and engine chunks after the landing page settles", async () => {
+    vi.useFakeTimers();
+    try {
+      const { unmount } = renderLanding(makeController());
+      expect(prefetched).toEqual({ editor: 0, engine: 0 });
+      await vi.advanceTimersByTimeAsync(EDITOR_PREFETCH_DELAY_MS);
+      vi.useRealTimers();
+      await waitFor(() => expect(prefetched).toEqual({ editor: 1, engine: 1 }));
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("refreshes recent sessions on mount and forwards display props", () => {
     const controller = makeController({
       isBusy: true,

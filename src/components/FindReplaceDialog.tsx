@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createReplacementOperation, createTextItemReplacementOperation } from "../editor/operationFactory";
 import type { EditOperation, PdfRect, TextItem } from "../types/editor";
-import { findMatches, isTextItemReplaced, replaceAllOccurrences } from "../utils/textSearch";
+import { findMatches, replaceAllOccurrences, searchableTextItems } from "../utils/textSearch";
 import { Button } from "./ui/button";
 
 export type SearchHighlight = {
@@ -41,7 +41,7 @@ export function FindReplaceDialog({
   // Items already masked by a replacement operation show the operation's text,
   // not their extracted glyphs, so Find must skip them.
   const searchableItems = useMemo(
-    () => textItems.filter((item) => !isTextItemReplaced(item, operations)),
+    () => searchableTextItems(textItems, operations),
     [textItems, operations],
   );
   const matches = useMemo(

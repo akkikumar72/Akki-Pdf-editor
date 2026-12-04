@@ -6,8 +6,6 @@ import {
   shiftOperationsForInsertedPage,
 } from "../editor/pageOperations";
 import { duplicateOperation } from "../editor/selectionModel";
-import { exportPipeline } from "../engine/exportPipeline";
-import { pdfEngine } from "../engine/pdfEngine";
 import { editReducer, getSelectedOperation, getSelectedOperations, initialEditState } from "./editModel";
 import type { DocumentSnapshot, EditState } from "./editModel";
 import type {
@@ -30,6 +28,11 @@ import {
   saveSession,
 } from "../utils/storage";
 import type { SavedSession, SessionSummary } from "../utils/storage";
+
+// pdf-lib, fontkit and PDF.js arrive with the first document instead of
+// weighing down the landing page.
+const loadPdfEngine = () => import("../engine/pdfEngine").then((module) => module.pdfEngine);
+const loadExportPipeline = () => import("../engine/exportPipeline").then((module) => module.exportPipeline);
 
 export function useEditorController() {
   const [document, setDocument] = useState<LoadedPdf | null>(null);
@@ -75,9 +78,10 @@ export function useEditorController() {
 
   const hydratePdfState = useCallback(
     async (loaded: LoadedPdf, precomputedSizes?: Array<{ width: number; height: number }>) => {
+      const engine = await loadPdfEngine();
       const [content, sizes] = await Promise.all([
-        pdfEngine.extractTextAndFonts(loaded.bytes),
-        precomputedSizes ?? pdfEngine.getPageSizes(loaded.bytes),
+        engine.extractTextAndFonts(loaded.bytes),
+        precomputedSizes ?? engine.getPageSizes(loaded.bytes),
       ]);
       setDocument(loaded);
       setTextItems(content.items);
@@ -127,7 +131,7 @@ export function useEditorController() {
 
   const loadSavedSession = useCallback(
     async (session: SavedSession, statusMessage?: string) => {
-      const sizes = await pdfEngine.getPageSizes(session.bytes);
+      const sizes = await (await loadPdfEngine()).getPageSizes(session.bytes);
       const pageCount = sizes.length;
       const loaded: LoadedPdf = {
         name: session.name,
@@ -161,7 +165,7 @@ export function useEditorController() {
       setIsBusy(true);
       setStatus(`Opening ${file.name}...`);
       try {
-        const loaded = await pdfEngine.loadDocument(file, password);
+        const loaded = await (await loadPdfEngine()).loadDocument(file, password);
         await loadPdfState(loaded);
         setPageIndex(0);
         setStatus(`${loaded.name} opened · ${loaded.pageCount} pages · local session`);
@@ -186,7 +190,7 @@ export function useEditorController() {
     setIsBusy(true);
     setStatus("Creating blank PDF...");
     try {
-      const loaded = await pdfEngine.createBlankDocument();
+      const loaded = await (await loadPdfEngine()).createBlankDocument();
       await loadPdfState(loaded);
       setPageIndex(0);
       setStatus("Blank PDF created · local session");
@@ -406,7 +410,7 @@ export function useEditorController() {
     ) => {
       /* v8 ignore next -- all callers (insert/delete/rotate page) already early-return when document is null, so this guard never observes a null document */
       if (!document) return;
-      const sizes = await pdfEngine.getPageSizes(bytes);
+      const sizes = await (await loadPdfEngine()).getPageSizes(bytes);
       const next: LoadedPdf = {
         ...document,
         bytes,
@@ -442,7 +446,7 @@ export function useEditorController() {
     if (!document) return;
     await runDocumentMutation(async () => {
       try {
-        const bytes = await pdfEngine.insertBlankPage(document.bytes, pageIndex);
+        const bytes = await (await loadPdfEngine()).insertBlankPage(document.bytes, pageIndex);
         await updateDocumentBytes(bytes, pageIndex + 1, "Blank page inserted", (operations) =>
           shiftOperationsForInsertedPage(operations, pageIndex + 1),
         );
@@ -456,7 +460,7 @@ export function useEditorController() {
     if (!document) return;
     await runDocumentMutation(async () => {
       try {
-        const bytes = await pdfEngine.deletePage(document.bytes, pageIndex);
+        const bytes = await (await loadPdfEngine()).deletePage(document.bytes, pageIndex);
         await updateDocumentBytes(bytes, Math.max(0, pageIndex - 1), "Page deleted", (operations) =>
           shiftOperationsForDeletedPage(operations, pageIndex),
         );
@@ -470,7 +474,7 @@ export function useEditorController() {
     if (!document) return;
     await runDocumentMutation(async () => {
       try {
-        const bytes = await pdfEngine.rotatePage(document.bytes, pageIndex);
+        const bytes = await (await loadPdfEngine()).rotatePage(document.bytes, pageIndex);
         await updateDocumentBytes(bytes, pageIndex, "Page rotated");
       } catch (error) {
         setStatus(error instanceof Error ? error.message : "Could not rotate page.");
@@ -482,7 +486,7 @@ export function useEditorController() {
     async (snapshot: DocumentSnapshot, nextEditState: EditState, statusMessage: string) => {
       /* v8 ignore next -- snapshot restoration is only reached from history entries created while a document is loaded, and returnHome clears that history */
       if (!document) return;
-      const sizes = await pdfEngine.getPageSizes(snapshot.bytes);
+      const sizes = await (await loadPdfEngine()).getPageSizes(snapshot.bytes);
       const next: LoadedPdf = {
         ...document,
         bytes: snapshot.bytes,
@@ -559,7 +563,7 @@ export function useEditorController() {
     await runDocumentMutation(async () => {
       setStatus(scope === "all" ? "Cropping all pages..." : "Cropping current page...");
       try {
-        const result = await pdfEngine.cropPages(
+        const result = await (await loadPdfEngine()).cropPages(
           document.bytes,
           {
             x: rect.x / visibleSize.width,
@@ -618,7 +622,7 @@ export function useEditorController() {
       setIsBusy(true);
       setStatus(`Exporting ${format.toUpperCase()}...`);
       try {
-        const result = await exportPipeline.export(format, {
+        const result = await (await loadExportPipeline()).export(format, {
           filename: document.name,
           bytes: document.bytes,
           operations: editState.operations,
