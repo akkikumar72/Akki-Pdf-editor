@@ -12,11 +12,4 @@ describe("production domain metadata", () => {
     expect(html).toContain('<meta property="og:url" content="https://akkivo.app/" />');
   });
 
-  it("keeps Polar documentation on the canonical domain", () => {
-    const documentation = `${rootFile("README.md")}\n${rootFile("docs/polar-checkout.md")}`;
-
-    expect(documentation).not.toContain("akki-pdf-editor.vercel.app");
-    expect(documentation).toContain("https://akkivo.app/pricing");
-    expect(documentation).toContain("https://akkivo.app/pricing/success?checkout_id={CHECKOUT_ID}");
-  });
 });

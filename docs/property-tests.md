@@ -92,7 +92,6 @@ Run against real pdf-lib documents and real WinAnsi standard fonts.
 | img-src-guard | f1e7d6b, e264f5a | Only PNG/JPEG base64 data URLs reach an `<img>`, unchanged |
 | ink-point-clamp | d328c6d | A signature sample is clamped inside the pad, keeps its pressure, idempotently |
 | file-magic-bytes | f1e7d6b | A file is accepted exactly when non-empty, within the limit, and starting with the right magic bytes |
-| checkout-link guard | 8716862 | Only persistent Polar checkout links over plain https are used |
 | spa-rewrite | 04eb4e6, 246c0a6 | Deep links fall back to the app; assets and licence files never do |
 | hsts | 755d07e | Every path gets the two-year HSTS header with preload |
 
@@ -126,7 +125,6 @@ Rendered in jsdom through the same harnesses as the example tests.
 | busy-disable (pointer) | 765b56d | The canvas is `inert` exactly when disabled, with every tool |
 | text-layer-observer | 4b92612 | Style changes outside the PDF text layer never re-run the span scan |
 | png-export-chrome | 92bfdea, 71b731a | The selection never changes what any export receives (the PNG export is gone; the rule stays) |
-| pricing-copy | 7b20a7f | For any checkout setting the tier shows "$29" and "$10 minimum", and links out only to a valid checkout |
 | ribbon-escape | 2fd4c03 | From any focus inside the open history, Escape closes it and refocuses its button |
 | escape-precedence | 765b56d | At any width and on any panel, Escape closes the sidebar only on narrow screens and only when nothing claimed it |
 
@@ -177,3 +175,10 @@ old one down. Each revision now gets its own keyed Document.
 Kept as is: radio groups are identified by their sanitized name, so "a b", "a_b"
 and "a.b" share one group. `formFieldWriter.test.ts` asserts this deliberately
 ("Approval status" and "Approval_status" are one group).
+
+## Bugs in removed features
+
+These features were removed on this branch, so their properties went with
+them:
+
+- Pricing and Polar checkout: checkout-link guard (8716862), pricing-copy (7b20a7f).

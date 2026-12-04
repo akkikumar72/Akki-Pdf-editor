@@ -185,10 +185,6 @@ const scenarios: Scenario[] = [
     run: async (r) => {
       await r.page.goto(`${r.base}/`);
       await r.cp("landing", { fullPage: true });
-      await r.page.goto(`${r.base}/pricing`);
-      await r.cp("pricing", { fullPage: true });
-      await r.page.goto(`${r.base}/pricing/success`);
-      await r.cp("pricing-success", { fullPage: true });
       await r.page.goto(`${r.base}/no-such-page`);
       await r.cp("unknown-route-redirect");
     },
@@ -199,8 +195,6 @@ const scenarios: Scenario[] = [
     run: async (r) => {
       await r.page.goto(`${r.base}/`);
       await r.cp("landing-mobile", { fullPage: true });
-      await r.page.goto(`${r.base}/pricing`);
-      await r.cp("pricing-mobile", { fullPage: true });
     },
   },
   {

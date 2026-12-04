@@ -27,7 +27,6 @@
     "test:coverage:examples": "VITEST_EXAMPLES_ONLY=1 vitest run --config vitest.config.ts --coverage --coverage.include='src/**'",
     "bench": "vitest bench --run --config vitest.bench.config.ts",
     "e2e": "playwright test",
-    "polar:verify": "playwright test tests/e2e/polarCheckout.spec.ts",
     "smoke": "bash scripts/smoke-test.sh"
   },
   "dependencies": {

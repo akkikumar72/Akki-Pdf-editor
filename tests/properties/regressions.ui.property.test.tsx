@@ -1259,29 +1259,6 @@ describe("png-export-chrome 92bfdea, 71b731a (PNG export since removed; the inva
   });
 });
 
-describe("pricing-copy 7b20a7f", () => {
-  it("the supporter tier always states its $29 suggestion and $10 minimum, and links out only to a valid checkout", async () => {
-    const { PricingRoute } = await import("../../src/routes/PricingRoute");
-    const { parsePolarCheckoutUrl } = await import("../../src/config/pricing");
-    const { MemoryRouter } = await import("react-router-dom");
-    fc.assert(
-      fc.property(fc.oneof(fc.constant(""), fc.webUrl(), fc.constantFrom("https://buy.polar.sh/polar_cl_abc123", "http://buy.polar.sh/polar_cl_abc", "https://buy.polar.sh/checkout/polar_c_x")), (configured) => {
-        vi.stubEnv("VITE_POLAR_SUPPORTER_CHECKOUT_URL", configured);
-        const view = render(<MemoryRouter><PricingRoute /></MemoryRouter>);
-        const page = within(view.container);
-        expect(page.getByText("$29")).toBeInTheDocument();
-        expect(page.getByText(/\$10 minimum/)).toBeInTheDocument();
-        const checkout = parsePolarCheckoutUrl(configured);
-        const links = [...view.container.querySelectorAll<HTMLAnchorElement>("a")].map((link) => link.href).filter((href) => href.includes("polar.sh"));
-        expect(links).toEqual(checkout ? [checkout] : []);
-        view.unmount();
-        vi.unstubAllEnvs();
-      }),
-      { numRuns: 30 },
-    );
-  });
-});
-
 describe("ribbon-escape 2fd4c03", () => {
   it("wherever focus is inside the open history, Escape closes it and returns focus to the history button", async () => {
     const { ToolRibbon } = await import("../../src/components/ToolRibbon");

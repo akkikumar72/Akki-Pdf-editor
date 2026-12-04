@@ -86,11 +86,6 @@ export function ToolHub({
             <WorkbenchIcon name="arrow-up-right" />
           </span>
         </div>
-        <a className="studio-home__support" href="/pricing">
-          <WorkbenchIcon name="question" />
-          Support Akkivo
-          <WorkbenchIcon name="arrow-up-right" />
-        </a>
       </aside>
       <main className="studio-home__main" id="workspace">
         <div className="studio-home__breadcrumb">
@@ -342,10 +337,6 @@ export function ToolHub({
             </p>
             <LegalNotice />
           </details>
-          <a href="/pricing">
-            Support this project
-            <WorkbenchIcon name="arrow-up-right" />
-          </a>
         </footer>
       </main>
     </div>

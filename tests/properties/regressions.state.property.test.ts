@@ -4,7 +4,6 @@ import fc from "fast-check";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { normalizeLegacyOperations } from "../../src/editor/linkTarget";
-import { parsePolarCheckoutUrl } from "../../src/config/pricing";
 import {
   DOCUMENT_SNAPSHOT_BYTE_LIMIT,
   DOCUMENT_SNAPSHOT_COUNT_LIMIT,
@@ -259,22 +258,6 @@ describe("file-magic-bytes f1e7d6b", () => {
   });
 });
 
-describe("checkout link guard 8716862", () => {
-  it("only persistent Polar checkout links over plain https are ever used as the CTA", () => {
-    fc.assert(
-      fc.property(fc.oneof(fc.webUrl(), fc.string(), fc.constantFrom("https://buy.polar.sh/polar_cl_abc", "https://buy.polar.sh/polar_cl_abc#x", "https://buy.polar.sh:444/polar_cl_abc", "http://buy.polar.sh/polar_cl_abc", "https://api.polar.sh/v1/checkout-links/polar_cl_a/redirect", "https://buy.polar.sh/checkout/polar_c_abc", "https://u:p@buy.polar.sh/polar_cl_abc")), (value) => {
-        const parsed = parsePolarCheckoutUrl(value);
-        if (parsed === null) return;
-        const url = new URL(parsed);
-        expect(url.protocol).toBe("https:");
-        expect(url.port + url.username + url.password + url.hash).toBe("");
-        expect(["buy.polar.sh", "api.polar.sh", "sandbox-api.polar.sh"]).toContain(url.hostname);
-        expect(url.pathname).toMatch(/polar_cl_/);
-      }),
-    );
-  });
-});
-
 describe("spa-rewrite 04eb4e6, 246c0a6; hsts 755d07e", () => {
   const config = JSON.parse(readFileSync("vercel.json", "utf8")) as {
     rewrites: Array<{ source: string; destination: string }>;
@@ -285,7 +268,7 @@ describe("spa-rewrite 04eb4e6, 246c0a6; hsts 755d07e", () => {
   const path = fc.oneof(
     fc.array(segment, { maxLength: 3 }).map((parts) => `/${parts.join("/")}`),
     fc.tuple(fc.constantFrom("/assets/", "/pdfjs/", "/pdfjs/cmaps/"), segment).map(([prefix, name]) => `${prefix}${name}.js`),
-    fc.constantFrom("/LICENSE.txt", "/THIRD_PARTY_NOTICES.txt", "/pdf-editor", "/pricing/success", "/LICENSE.txt.bak"),
+    fc.constantFrom("/LICENSE.txt", "/THIRD_PARTY_NOTICES.txt", "/pdf-editor", "/pdf-editor/old/link", "/LICENSE.txt.bak"),
   );
 
   it("deep links fall back to the app, but static assets and licence files never do", () => {
