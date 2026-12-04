@@ -56,7 +56,7 @@ describe("PROVED over the reals", () => {
     expect((await check(Z3, [W.ge(1)], claim)).result).toBe("unsat");
   });
 
-  it("INV-03 clampToolbarLeft keeps the toolbar between the 8px margins, and leaves an in-range position alone", async () => {
+  it("regression toolbar-overflow: clampToolbarLeft keeps the toolbar between the 8px margins, and leaves an in-range position alone", async () => {
     const Z3 = await z3();
     const { real, val, min, max } = helpers(Z3);
     const [left, w, S] = ["left", "w", "S"].map(real);

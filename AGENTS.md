@@ -95,7 +95,13 @@ browser; edits are modeled as overlay operations and only written into PDF bytes
   - `invariants.property.test.ts`: the rules in `docs/invariants.md`. Keep the two in step.
   - `equivalence.property.test.ts`: an optimised function must equal the frozen original kept in
     `tests/properties/reference/`. Keep a reference copy when you optimise a hot path.
-- Coverage must stay at 100% from the example tests alone; don't rely on random property inputs for it.
+- `tests/e2e/properties.spec.ts` runs the properties that need real layout in Chromium.
+- `tests/proofs/` machine-checks arithmetic invariants with Z3 (`z3-solver`): each function is written
+  in SMT next to its claim, and a property test compares every transcription with the TypeScript
+  function. Change the transcription when you change the function. Keep float64 searches small: Z3's
+  answer and run time vary between runs.
+- Coverage must stay at 100% from the example tests alone (`bun run test:coverage:examples`); don't
+  rely on random property inputs for it.
 
 ## Static assets / deploy
 

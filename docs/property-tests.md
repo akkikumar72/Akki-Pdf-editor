@@ -7,9 +7,13 @@ fails on the code before the fix and passes after it. The tests live in
 `tests/properties/regressions.*.property.test.ts(x)`; each `describe` names
 the bug id and its fix commit.
 
-A bug with no input to quantify over (copy text, a CSS z-index, a removed
-feature) cannot be a property. Those keep their example test and are listed
-at the end with the reason.
+Bugs that look like fixed values (copy text, a CSS z-index, one key on one
+menu) are stated over the inputs around them: every checkout setting, every
+screen width, every focus position. Two need real layout and run as
+properties in Chromium.
+
+The geometry fixes below marked "Z3" are also proved for every real input
+in `tests/proofs/invariants.proof.test.ts` (see `docs/invariants.md`).
 
 ## Data export and Find — `regressions.export.property.test.ts`
 
@@ -50,9 +54,9 @@ Run against real pdf-lib documents and real WinAnsi standard fonts.
 
 | Bug | Fix | Property |
 |---|---|---|
-| ghost-text-cover | 2c16def | The cover reaches below the run and is never thinner than half a line; overlap is symmetric |
-| cover-clips-line-above | 97ead00 | The cover never reaches above the glyph ascent |
-| baseline-padding-noop, export-baseline | 4b92612, 2c16def | The overlay baseline equals the export baseline at any size and zoom |
+| ghost-text-cover | 2c16def | The cover reaches below the run and is never thinner than half a line; overlap is symmetric (Z3) |
+| cover-clips-line-above | 97ead00 | The cover never reaches above the glyph ascent (Z3) |
+| baseline-padding-noop, export-baseline | 4b92612, 2c16def | The overlay baseline equals the export baseline at any size and zoom (Z3) |
 | new-text-placement | b5f77b3, 974ee31 | A new text box is one line tall and centred on the click |
 | font-size-rounding | cac1a75 | Editing a run keeps its fractional font size exactly |
 | false-bold | ae1005b | A real font name's weight wins over pixel sampling |
@@ -62,7 +66,7 @@ Run against real pdf-lib documents and real WinAnsi standard fonts.
 | ink-duplicate-skew | 71b731a | A duplicate stays on the page, keeps its stroke shape, gets a new id |
 | duplicate-remask | 92bfdea | A duplicated replacement never carries the source mask |
 | crop-callout-leader | 765b56d | A crop keeps a callout exactly when its box or any part of its leader is visible (exact integer reference) |
-| toolbar-overflow | 599d317 | The inline toolbar always fits the page and only moves when it would not |
+| toolbar-overflow | 599d317 | The inline toolbar always fits the page and only moves when it would not (Z3) |
 | drag-clamp | f1e7d6b | Clamping keeps a box on any page ≥ 1pt and is idempotent |
 | remove-keeps-selection | 6a7e1f1 / 51ce799 | Deleting operations deselects exactly them |
 | image-fit guard | e264f5a | A placed image keeps its aspect ratio, fits its box, is never upscaled |
@@ -118,6 +122,22 @@ Rendered in jsdom through the same harnesses as the example tests.
 | error-boundary | 2fd4c03 | Any thrown value shows the recovery fallback, including `0`, `""` and `false` (counterexample found here; fixed) |
 | placeholder-discard | 974ee31 | Ending an edit removes a new box left empty or at its placeholder, and never a replacement |
 | stale-embedded-font | 24772c9 | After any catalog font pick, the overlay drops the embedded face in the same render |
+| native-img-drag | 5657f47 | No image or signature overlay, selected or not, can start a native browser drag |
+| busy-disable (pointer) | 765b56d | The canvas is `inert` exactly when disabled, with every tool |
+| text-layer-observer | 4b92612 | Style changes outside the PDF text layer never re-run the span scan |
+| png-export-chrome | 92bfdea, 71b731a | The selection never changes what any export receives (the PNG export is gone; the rule stays) |
+| pricing-copy | 7b20a7f | For any checkout setting the tier shows "$29" and "$10 minimum", and links out only to a valid checkout |
+| ribbon-escape | 2fd4c03 | From any focus inside the open history, Escape closes it and refocuses its button |
+| escape-precedence | 765b56d | At any width and on any panel, Escape closes the sidebar only on narrow screens and only when nothing claimed it |
+
+## Real layout — `tests/e2e/properties.spec.ts`
+
+Run by Playwright in Chromium, because jsdom has no layout.
+
+| Bug | Fix | Property |
+|---|---|---|
+| glyph-clip-css | 3f72b01 | No box between a text overlay and the page clips its glyphs, at any font size, zoom and text |
+| tools-row-z-index | e3372dd | Nothing covers the centre of any tool button, at any screen width |
 
 ## Form fields and fonts — `regressions.forms.property.test.ts`
 
@@ -145,25 +165,15 @@ fixed on this branch, and the property now guards each one:
 - Throwing a falsy value blanked the page instead of showing the error fallback.
 - Line breaks and tabs stopped multi-line text from reusing the document's font.
 
-The invariant checks found more; see `docs/invariants.md`.
+The invariant checks and Z3 found more, including a float64 rounding
+difference in export row grouping; see `docs/invariants.md`.
+
+Speeding up page edits also found one, now covered by
+`tests/e2e/pageEdits.spec.ts`: two page edits in a row crashed the page
+("Cannot read properties of null (reading 'sendWithPromise')"). React-pdf
+re-used one Document for the new bytes while PDF.js was still tearing the
+old one down. Each revision now gets its own keyed Document.
 
 Kept as is: radio groups are identified by their sanitized name, so "a b", "a_b"
 and "a.b" share one group. `formFieldWriter.test.ts` asserts this deliberately
 ("Approval status" and "Approval_status" are one group).
-
-## Not expressible as a property
-
-These keep their example tests: there is no input to quantify over.
-
-| Bug | Fix | Why | Example test |
-|---|---|---|---|
-| glyph-clip-css | 3f72b01 | A CSS line-height value | superseded by the baseline properties above |
-| tools-row-z-index | e3372dd | A CSS stacking order | e2e "all registered tools are reachable" |
-| native-img-drag | 5657f47 | A fixed `draggable={false}` attribute | `operationOverlay.test.tsx` |
-| png-export-chrome | 92bfdea, 71b731a | The PNG export was removed in 3b23017 | — |
-| pricing-copy | 7b20a7f | Fixed marketing copy | `pricingRoute.test.tsx` |
-| ribbon-escape | 2fd4c03 | One key on one open menu | `toolRibbon.test.tsx` |
-| escape-precedence | 765b56d | The order of two specific listeners | `editorRoute.test.tsx`, `floatingOperationToolbar.test.tsx` |
-| text-layer-observer | 4b92612 | A speed fix; needs real text-layer layout | `pdfCanvas.test.tsx` |
-| busy-disable (pointer) | 765b56d | Blocked through `inert`, which jsdom ignores | e2e and `pdfCanvas.test.tsx` |
-| hsts | 755d07e | One fixed header (also checked for every path in the state file) | — |

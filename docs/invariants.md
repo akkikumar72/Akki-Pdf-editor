@@ -8,6 +8,11 @@ How each one is established:
 
 - **Proof**: a short argument over real numbers from the code itself. Floating
   point can add rounding, so the property test checks it with a tolerance.
+- **Machine-checked (Z3)**: `tests/proofs/invariants.proof.test.ts` writes the
+  function and its claim in SMT and asks the Z3 solver for a counterexample.
+  "unsat" means none exists for any real (or integer) input. A "sat" answer
+  is replayed on the shipped function before it counts, and a property test
+  checks each SMT transcription against its TypeScript function.
 - **Exhaustive**: every input in a bounded domain is checked (bounded model
   checking).
 - **Property**: falsification with fast-check over hundreds to thousands of
@@ -17,27 +22,29 @@ How each one is established:
 
 | ID | Invariant | Status |
 |---|---|---|
-| INV-01 | Viewport ↔ PDF coordinate conversions are inverse | Proof + property |
-| INV-02 | `clampRect` keeps a box on the page | Proof for pages ≥ 1pt; counterexample below 1pt (kept) |
+| INV-01 | Viewport ↔ PDF coordinate conversions are inverse | Z3 + property |
+| INV-02 | `clampRect` keeps a box on the page | Z3 for pages ≥ 1pt; counterexamples below 1pt and by one float64 ulp (kept) |
 | INV-03 | Moving an operation is a group action | Proof + property |
 | INV-04 | Undo exactly reverses a fresh step; redo reapplies it | Exhaustive (59,049 sessions) + property |
 | INV-05 | Every undo step records a visible change | Counterexample, fixed; exhaustive |
 | INV-06 | The selection only holds live operations | Counterexample, fixed; exhaustive |
 | INV-07 | Coalescing never reaches across an undo | Counterexample, fixed |
-| INV-08 | Page insert/delete keep every page reference on the same page | Counterexample, fixed; proof |
+| INV-08 | Page insert/delete keep every page reference on the same page | Counterexample, fixed; Z3 |
 | INV-09 | Reading order does not depend on extraction order | Counterexample, fixed; proof |
 | INV-10 | The canvas edits exactly the text Find and exports see | Counterexample, fixed |
 | INV-11 | XLSX output is well-formed XML | Counterexample, fixed; proof |
 | INV-12 | Link sanitizers are idempotent and round-trip the dialog | Proof + property |
 | INV-13 | An emitted `mailto:` is one bare address, even percent-decoded | Counterexample, fixed |
-| INV-14 | Stroke simplification stays within √2 × tolerance | Counterexample, fixed; proof |
+| INV-14 | Stroke simplification stays within √2 × tolerance | Counterexample, fixed; proof, key lemma by Z3 |
 | INV-15 | The eraser removes exactly the ink it touches | Property (precision limit stated) |
 | INV-16 | Snapping moves a box ≤ tolerance and never resizes it | Proof + property |
-| INV-17 | Cover significance is monotone in overlap | Proof + property |
+| INV-17 | Cover significance is monotone in overlap | Z3 + property |
 | INV-18 | Case-sensitive Replace All equals `split/join` | Proof + property |
 | INV-19 | Form-field names are stable and unique | Property |
 | INV-20 | Stamp dates parse back; export names are safe | Property |
-| EQ-1..4 | Each optimised hot path equals the original it replaced | Proof sketch + property (`equivalence.property.test.ts`) |
+| EQ-1..4 | Each optimised hot path equals the original it replaced | Proof sketch (EQ-1 bucket bound by Z3) + property; EQ-4 float64 counterexample, fixed |
+| EQ-5 | Text derived after a page edit equals re-extracting the new bytes | Counterexample (font keys), fixed; property with real PDF.js |
+| EQ-6 | Skipping already-loaded fonts' operator lists extracts the same content | Property with real PDF.js |
 
 ## Proofs and counterexamples
 
@@ -45,8 +52,9 @@ How each one is established:
 
 `pdfPointToViewport` maps `(x, y)` to `(x·s, (H − y)·s)`, and
 `viewportPointToPdf` maps `(u, v)` to `(u/s, H − v/s)`. For `s ≠ 0`:
-`(x·s)/s = x` and `H − ((H − y)·s)/s = y`. Rects are the same per corner. The
-test checks relative error ≤ 1e-9.
+`(x·s)/s = x` and `H − ((H − y)·s)/s = y`. Rects are the same per corner. Z3
+proves both round trips for every `s > 0`. In floating point the test checks
+relative error ≤ 1e-9.
 
 ### INV-02 `clampRect`
 
@@ -57,6 +65,11 @@ inside their clamps), so it is idempotent. Same for height.
 
 **Counterexample (kept):** for `W < 1`, `w' = 1 > W`, so the box overflows the
 page. PDF pages narrower than 1pt are not a real input.
+
+**Counterexample in float64 (kept):** Z3, searching IEEE doubles with
+round-to-nearest, found `W = 4095.9999999999995`, `w = 3.9999999999997726`:
+`W − w'` rounds down to 4092, and `4092 + w'` rounds up to 4096, past the
+page by 5e-13pt. Far below anything visible.
 
 ### INV-03 Translation
 
@@ -102,7 +115,8 @@ removed, as the export would drop it anyway.
 Proof that deleting the page just inserted at `k` is the identity: the insert
 map sends `i < k` to `i` and `i ≥ k` to `i + 1`. The delete map at `k` sends
 `j < k` to `j` and `j > k` to `j − 1`, and never sees `j = k` because nothing
-maps there. Composed, every `i` returns to `i`.
+maps there. Composed, every `i` returns to `i`. Z3 also proves, over all
+integers, that both maps keep page order and nothing lands on the new page.
 
 ### INV-09 Reading order
 
@@ -176,7 +190,8 @@ the farthest distance `r` any dropped point reached. A dropped point `Q` with
 1. The distance from `Q` to line `AP` is `|AQ|·|sin Δθ| ≤ t`.
 2. `Δθ < 90°`, and `P` is kept only if `|AP| + t ≥ r`, so `Q` projects inside
    `[0, |AP| + t]` along `AP`.
-3. So `Q` is within `√(t² + t²) = √2·t` of segment `AP`.
+3. So `Q` is within `√(t² + t²) = √2·t` of segment `AP`. Z3 proves this step
+   over the reals from the assumptions in 1 and 2.
 
 Points with `|AQ| ≤ t` are within `t` of `A`. Hard corners (> 35° turns) are
 still kept. The 300pt circle now commits as 33 points with 1.47pt error. The
@@ -201,7 +216,8 @@ an edge, `delta = line − edge`, so that edge lands exactly on the guide.
 
 The overlap width and height are `max(0, min(right edges) − max(left edges))`,
 which never shrink when the cover grows. A cover containing the run overlaps
-its whole area (ratio 1 ≥ ½); a disjoint cover overlaps nothing.
+its whole area (ratio 1 ≥ ½); a disjoint cover overlaps nothing. Z3 proves
+that a cover containing a significant cover is itself significant.
 
 ### INV-18 Replace All
 
@@ -237,10 +253,29 @@ function returns exactly what the frozen original in
 - **EQ-2 `searchableTextItems`** and **EQ-3 data-export visibility**: covers
   are grouped by page. The original only compared covers with
   `pageIndex ===`, which never holds for NaN, so NaN pages are skipped.
-- **EQ-4 export row grouping** (binary search, from `e9a7d80`): equal to the
-  original first-match scan for finite coordinates. **Counterexample (kept):**
-  with NaN `y` the sort comparator is inconsistent and the two can differ.
-  PDF.js transforms are always finite, so this never happens.
+- **EQ-4 export row grouping** (binary search, from `e9a7d80`).
+  **Counterexample in float64 (fixed):** the search looked for the first row
+  head with `head ≤ y + tolerance`, while the original tested
+  `|head − y| ≤ tolerance`. Over the reals these agree (every head is at or
+  above the item), but they round differently, and Z3 found doubles where
+  one holds and the other does not. The search now tests `head − y ≤
+  tolerance`, the original's own expression, and the witness is replayed on
+  the export. **Counterexample (kept):** with NaN `y` the sort comparator is
+  inconsistent and the two can differ. PDF.js transforms are always finite,
+  so this never happens.
+- **EQ-5 page edits** (`tests/properties/equivalence.pages.property.test.ts`):
+  after any sequence of rotate, insert and delete on generated PDFs, the text,
+  font programs and links derived from the previous extraction equal a fresh
+  PDF.js extraction of the new bytes. **Counterexample on `main` (fixed):**
+  every page edit re-extracted the document, and PDF.js names fonts per
+  loaded document (`g_d3_f1` became `g_d4_f1`), so the keys text overlays
+  used to find their embedded font changed under them. Derived text keeps
+  its keys; crop, which still re-extracts, maps each font program back to the
+  key it had.
+- **EQ-6 font loading on open**: extraction loaded every page's operator list
+  only to read font metadata. Fonts are document-wide, so a page whose fonts
+  are already loaded now skips it. The property compares against a PDF.js
+  wrapper that forces every page's operator list.
 
 ## Known divergences (kept)
 

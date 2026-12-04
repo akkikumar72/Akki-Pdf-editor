@@ -101,7 +101,7 @@ function comparable(content: ExtractedContent) {
   };
 }
 
-describe("page edits ≡ re-extracting the edited document with PDF.js", () => {
+describe("EQ-5 page edits ≡ re-extracting the edited document with PDF.js", () => {
   it("derived text, fonts and links equal a fresh extraction after every rotate, insert and delete", async () => {
     await fc.assert(
       fc.asyncProperty(fc.array(pageSpec, { minLength: 1, maxLength: 4 }), fc.array(edit, { minLength: 1, maxLength: 4 }), async (pages, edits) => {
@@ -135,7 +135,7 @@ describe("page edits ≡ re-extracting the edited document with PDF.js", () => {
   }, 120_000);
 });
 
-describe("skipping operator lists for already-loaded fonts ≡ loading every page's", () => {
+describe("EQ-6 skipping operator lists for already-loaded fonts ≡ loading every page's", () => {
   it("extracts exactly the same text, font names, font programs and links", async () => {
     // PDF.js names fonts per loaded document (g_d12_f1); compare without that prefix.
     const perLoad = (content: ExtractedContent) =>
