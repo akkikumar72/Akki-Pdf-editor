@@ -6,7 +6,6 @@ import {
   Check,
   Circle,
   Copy,
-  FileSpreadsheet,
   FileText,
   SlidersHorizontal,
   Trash2,
@@ -16,7 +15,6 @@ import type {
   AnnotationOperation,
   EditOperation,
   EditOperationPatch,
-  ExportFormat,
   FormBorderStyle,
   FormFieldKind,
   FormFieldOperation,
@@ -664,7 +662,7 @@ type InspectorProps = {
   selectedCount: number;
   onDuplicateSelected: () => void;
   onClose?: () => void;
-  onExport: (format: ExportFormat) => void;
+  onExport: () => void;
   onRemoveSelected: () => void;
   onUpdate: (id: string, patch: EditOperationPatch) => void;
 };
@@ -1020,17 +1018,8 @@ function InspectorComponent({
           <strong>{operationCount} edits</strong>
         </div>
         <div className="export-grid">
-          <button onClick={() => onExport("pdf")}>
+          <button onClick={onExport}>
             <FileText aria-hidden="true" /> PDF
-          </button>
-          <button onClick={() => onExport("txt")}>
-            <FileText aria-hidden="true" /> TXT
-          </button>
-          <button onClick={() => onExport("csv")}>
-            <FileSpreadsheet aria-hidden="true" /> CSV
-          </button>
-          <button onClick={() => onExport("xlsx")}>
-            <FileSpreadsheet aria-hidden="true" /> XLSX
           </button>
         </div>
       </section>

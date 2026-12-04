@@ -3,7 +3,6 @@
 // exhaustively over a bounded domain, or pinned as a known counterexample.
 // docs/invariants.md has the proof or the counterexample for every entry.
 import fc from "fast-check";
-import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { draftFromTarget, resolveLinkDraft } from "../../src/editor/linkTarget";
 import { sanitizeFormFieldName, uniquifyFormFieldName } from "../../src/editor/formField";
@@ -11,7 +10,6 @@ import { shiftOperationsForDeletedPage, shiftOperationsForInsertedPage } from ".
 import { translateOperation } from "../../src/editor/selectionModel";
 import { eraseStrokeByPreparedPath, prepareStrokeEraserPath } from "../../src/editor/strokeEraser";
 import { simplifyStroke, StrokeSampler } from "../../src/editor/strokeSampling";
-import { ExportPipeline } from "../../src/engine/exportPipeline";
 import { editReducer, initialEditState, type EditAction, type EditState } from "../../src/state/editModel";
 import type { EditOperation, LinkOperation, LinkTarget, PdfPoint, TextItem } from "../../src/types/editor";
 import { snapViewportRect } from "../../src/utils/alignmentGuides";
@@ -25,7 +23,6 @@ import {
 import { safeBaseName } from "../../src/utils/download";
 import { formatStampDate } from "../../src/utils/stampDate";
 import { collapseSupersededPaintRuns, groupEditableTextRuns, sortInReadingOrder } from "../../src/utils/textRunGrouping";
-import { isTextRectSignificantlyCovered } from "../../src/utils/textSearch";
 import { sanitizeEmailToMailto, sanitizeLinkTarget, sanitizeTel, sanitizeUrl } from "../../src/utils/url";
 import { referenceCompareReadingOrder } from "./reference/readingOrder";
 import { operation, operations, pageLinkOperation, point, positive, record, rect, scaleArb, textItems } from "./arbitraries";
@@ -228,7 +225,7 @@ describe("INV-09 reading order is a function of the page, not of extraction orde
   });
 });
 
-describe("INV-10 the canvas edits exactly the text Find and exports see (counterexample on main, fixed)", () => {
+describe("INV-10 the canvas edits every extracted item exactly once (counterexample on main, fixed)", () => {
   it("counterexample: superseded-run collapsing is not idempotent, so the canvas's second pass hid extra text", () => {
     const at = (height: number, fontSize?: number): TextItem => ({ str: " ", pageIndex: 1, rect: { x: 0, y: 0, width: 0, height }, fontSize });
     const once = collapseSupersededPaintRuns([at(8, 11), at(14), at(3.92, 12)]);
@@ -247,34 +244,6 @@ describe("INV-10 the canvas edits exactly the text Find and exports see (counter
       }),
       { numRuns: 300 },
     );
-  });
-});
-
-describe("INV-11 XLSX output is well-formed XML, whatever text the PDF yields (counterexample on main, fixed)", () => {
-  const XML_CHAR = /^[\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]*$/u;
-  const hostile = fc.string({ unit: fc.oneof(fc.constantFrom("\u0000", "\u0001", "\u000b", "\u001f", "\ufffe", "\uffff", "\ud800", "\udfff", "=", "<", "&", "\""), fc.integer({ min: 0, max: 0xffff }).map((code) => String.fromCharCode(code))), maxLength: 10 });
-  const pipeline = new ExportPipeline();
-
-  it("every character of the sheet is an XML 1.0 Char, and cleaned cells are still formula-neutralized", () => {
-    fc.assert(
-      fc.property(fc.array(hostile, { minLength: 1, maxLength: 4 }), (cells) => {
-        const items: TextItem[] = cells.map((str, index) => ({ str, pageIndex: 0, rect: { x: index * 50, y: 700, width: 40, height: 12 } }));
-        const sheet = strFromU8(unzipSync(pipeline.toXlsxBytes(items, []))["xl/worksheets/sheet1.xml"]);
-        expect(sheet).toMatch(XML_CHAR);
-        for (const [, text] of sheet.matchAll(/<t xml:space="preserve">([\s\S]*?)<\/t>/g)) {
-          expect(/^\s*[=+\-@]/.test(text.replace(/&amp;/g, "&"))).toBe(false);
-        }
-      }),
-    );
-  });
-
-  it("column references are distinct bijective base-26 names (A..Z, AA..)", () => {
-    const name = (index: number): string => (index < 26 ? String.fromCharCode(65 + index) : name(Math.floor(index / 26) - 1) + name(index % 26));
-    const count = 60;
-    const items: TextItem[] = Array.from({ length: count }, (_, index) => ({ str: "v", pageIndex: 0, rect: { x: index * 10, y: 700, width: 5, height: 12 } }));
-    const sheet = strFromU8(unzipSync(pipeline.toXlsxBytes(items, []))["xl/worksheets/sheet1.xml"]);
-    const refs = [...sheet.matchAll(/<c r="([A-Z]+)1"/g)].map(([, ref]) => ref);
-    expect(refs).toEqual(Array.from({ length: count }, (_, index) => name(index)));
   });
 });
 
@@ -413,17 +382,6 @@ describe("INV-16 snapping moves a box by at most the tolerance and never resizes
         if (snapped.top !== input.top) {
           expect(guides.horizontal.some((line) => close(line, snapped.top) || close(line, snapped.top + snapped.height))).toBe(true);
         }
-      }),
-    );
-  });
-});
-
-describe("INV-17 cover significance is monotone in overlap", () => {
-  it("a cover containing the run hides it; a disjoint cover never does", () => {
-    fc.assert(
-      fc.property(rect, positive, positive, (item, pad, gap) => {
-        expect(isTextRectSignificantlyCovered(item, { x: item.x - pad, y: item.y - pad, width: item.width + 2 * pad, height: item.height + 2 * pad })).toBe(true);
-        expect(isTextRectSignificantlyCovered(item, { x: item.x + item.width + gap, y: item.y, width: item.width, height: item.height })).toBe(false);
       }),
     );
   });

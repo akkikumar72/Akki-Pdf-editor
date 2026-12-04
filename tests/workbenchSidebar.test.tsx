@@ -79,7 +79,7 @@ describe("workspace sidebar", () => {
     expect(screen.getByRole("button", { name: "Add page" })).toBeDisabled();
   });
 
-  it("restores history checkpoints, exports every format, and explains limitations", () => {
+  it("restores history checkpoints, exports the PDF, and explains limitations", () => {
     const p = props();
     const { rerender } = render(<WorkbenchSidebar {...p} />);
     open("History");
@@ -96,11 +96,8 @@ describe("workspace sidebar", () => {
     expect(p.onRestoreHistory).toHaveBeenCalledWith("before-text");
     open("Export");
     expect(screen.getByText(/2 pages/)).toBeVisible();
-    for (const name of [/Edited PDF/, /Plain text/, /CSV spreadsheet/, /Excel workbook/])
-      fireEvent.click(screen.getByRole("button", { name }));
-    expect(p.onExport).toHaveBeenCalledTimes(4);
-    for (const [index, format] of ["pdf", "txt", "csv", "xlsx"].entries())
-      expect(p.onExport).toHaveBeenNthCalledWith(index + 1, format);
+    fireEvent.click(screen.getByRole("button", { name: /Edited PDF/ }));
+    expect(p.onExport).toHaveBeenCalledOnce();
     rerender(<WorkbenchSidebar {...p} pageCount={1} />);
     expect(screen.getByText(/1 page ·/)).toBeVisible();
     open("Help");

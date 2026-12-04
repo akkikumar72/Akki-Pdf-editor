@@ -1232,9 +1232,8 @@ describe("text-layer-observer 4b92612, 2fd4c03, 246c0a6", () => {
 
 describe("png-export-chrome 92bfdea, 71b731a (PNG export since removed; the invariant stays)", () => {
   it("what is selected or being edited never reaches an export", async () => {
-    const formats = ["pdf", "txt", "csv", "xlsx"] as const;
     await fc.assert(
-      fc.asyncProperty(fc.constantFrom(...formats), fc.integer({ min: 1, max: 4 }).chain((count) => fc.tuple(fc.constant(count), fc.subarray([...Array(count).keys()]))), async (format, [count, picked]) => {
+      fc.asyncProperty(fc.integer({ min: 1, max: 4 }).chain((count) => fc.tuple(fc.constant(count), fc.subarray([...Array(count).keys()]))), async ([count, picked]) => {
         const { exportPipeline } = await import("../../src/engine/exportPipeline");
         const exportCall = vi.mocked(exportPipeline.export);
         exportCall.mockReset();
@@ -1243,11 +1242,11 @@ describe("png-export-chrome 92bfdea, 71b731a (PNG export since removed; the inva
         const operations = Array.from({ length: count }, (_, index) => shapeOp({ id: `shape-${index}` }));
         act(() => hook.result.current.addOperations(operations));
         await act(async () => {
-          await hook.result.current.runExport(format);
+          await hook.result.current.runExport();
         });
         act(() => hook.result.current.dispatch({ type: "select", ids: picked.map((index) => `shape-${index}`) }));
         await act(async () => {
-          await hook.result.current.runExport(format);
+          await hook.result.current.runExport();
         });
         const [first, second] = exportCall.mock.calls;
         expect(second).toEqual(first);

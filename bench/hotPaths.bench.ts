@@ -6,9 +6,7 @@ import { bench, describe } from "vitest";
 import type { EditOperation, TextItem, TextOperation, WhiteoutOperation } from "../src/types/editor";
 import { collapseSupersededPaintRuns, groupEditableTextRuns } from "../src/utils/textRunGrouping";
 import { referenceCollapseSupersededPaintRuns } from "../tests/properties/reference/collapseSupersededPaintRuns";
-import { referenceEffectiveTextItems } from "../tests/properties/reference/textVisibility";
 import { collectAlignmentLines } from "../src/utils/alignmentGuides";
-import { ExportPipeline } from "../src/engine/exportPipeline";
 import { editReducer, initialEditState, type EditState } from "../src/state/editModel";
 import { simplifyStroke } from "../src/editor/strokeSampling";
 
@@ -73,7 +71,6 @@ function syntheticOperations(count: number): EditOperation[] {
 const documentItems = syntheticDocument();
 const pageItems = documentItems.filter((item) => item.pageIndex === 0);
 const denseOperations = syntheticOperations(400);
-const pipeline = new ExportPipeline();
 
 const options = { time: 1_500, iterations: 3 };
 const movingIds = denseOperations.slice(0, 100).map((operation) => operation.id);
@@ -108,18 +105,6 @@ describe("canvas", () => {
       pageHeight: 792,
       scale: 1.5,
     });
-  }, options);
-});
-
-describe("data export", () => {
-  bench("toCsv(whole document, 400 ops)", () => {
-    pipeline.toCsv(documentItems, denseOperations);
-  }, options);
-  bench("toText(whole document, 400 ops)", () => {
-    pipeline.toText(documentItems, denseOperations);
-  }, options);
-  bench("reference: toText with all-pairs visibility merge", () => {
-    pipeline.toText(referenceEffectiveTextItems(documentItems, denseOperations), []);
   }, options);
 });
 

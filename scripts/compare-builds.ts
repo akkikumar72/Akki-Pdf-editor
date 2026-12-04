@@ -12,7 +12,6 @@
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { PDFDocument, PDFArray, PDFRawStream, decodePDFRawStream } from "pdf-lib";
-import { strFromU8, unzipSync } from "fflate";
 
 const TARGETS = {
   main: process.env.COMPARE_BASELINE ?? "http://127.0.0.1:4301",
@@ -265,9 +264,7 @@ const scenarios: Scenario[] = [
       await r.step("panel History", () => panel(page, "History"));
       await r.cp("history");
       await r.step("panel Export", () => panel(page, "Export"));
-      for (const [format, label] of [["pdf", /Edited PDF Your document/], ["txt", /Plain text Extract/], ["csv", /CSV spreadsheet Extract/], ["xlsx", /Excel workbook Table/]] as const) {
-        await r.exportFile(`text-edits.${format}`, () => page.getByRole("button", { name: label }).click());
-      }
+      await r.exportFile("text-edits.pdf", () => page.getByRole("button", { name: /Edited PDF Your document/ }).click());
       await r.cp("after-exports");
     },
   },
@@ -390,9 +387,7 @@ const scenarios: Scenario[] = [
       });
       await r.cp("form-added");
       await r.step("panel Export", () => panel(page, "Export"));
-      for (const [format, label] of [["pdf", /Edited PDF Your document/], ["txt", /Plain text Extract/], ["csv", /CSV spreadsheet Extract/], ["xlsx", /Excel workbook Table/]] as const) {
-        await r.exportFile(`objects.${format}`, () => page.getByRole("button", { name: label }).click());
-      }
+      await r.exportFile("objects.pdf", () => page.getByRole("button", { name: /Edited PDF Your document/ }).click());
     },
   },
   {
@@ -540,12 +535,7 @@ async function pdfSignature(bytes: Buffer) {
 }
 
 async function exportSignature(file: Exported) {
-  if (file.name.endsWith(".pdf")) return pdfSignature(file.bytes);
-  if (file.name.endsWith(".xlsx")) {
-    const entries = unzipSync(new Uint8Array(file.bytes));
-    return Object.keys(entries).sort().map((key) => `${key}\n${strFromU8(entries[key])}`).join("\n");
-  }
-  return file.bytes.toString("utf8");
+  return pdfSignature(file.bytes);
 }
 
 /** Checkpoints that differ at all between the two runs, by raw screenshot, tree or layout. */

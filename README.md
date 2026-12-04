@@ -11,14 +11,13 @@ Local-first PDF editor workbench with an import, edit, apply, and export flow. F
 - Add overlay edits: text, whiteout, links, forms, images, signatures, annotations, and shapes.
 - Click existing PDF text in Select mode to create a replacement overlay with closest-match font styling.
 - Inline floating toolbar for selected objects, including searchable font family picker with keyboard support.
-- Export edited PDF, TXT, CSV, and XLSX locally.
+- Export the edited PDF locally.
 
 ## Tech Stack
 
 - React + Vite + TypeScript
 - PDF rendering: `react-pdf` / PDF.js
 - PDF writing: `pdf-lib` + `@pdf-lib/fontkit`
-- Spreadsheet export: minimal OOXML writer built with `fflate` (no SheetJS dependency)
 - UI icons: `lucide-react`
 - Font picker: `react-select`
 - Tests: Vitest + Playwright

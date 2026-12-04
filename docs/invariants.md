@@ -31,17 +31,15 @@ How each one is established:
 | INV-07 | Coalescing never reaches across an undo | Counterexample, fixed |
 | INV-08 | Page insert/delete keep every page reference on the same page | Counterexample, fixed; Z3 |
 | INV-09 | Reading order does not depend on extraction order | Counterexample, fixed; proof |
-| INV-10 | The canvas edits exactly the text exports see | Counterexample, fixed |
-| INV-11 | XLSX output is well-formed XML | Counterexample, fixed; proof |
+| INV-10 | The canvas edits every extracted item exactly once | Counterexample, fixed |
 | INV-12 | Link sanitizers are idempotent and round-trip the dialog | Proof + property |
 | INV-13 | An emitted `mailto:` is one bare address, even percent-decoded | Counterexample, fixed |
 | INV-14 | Stroke simplification stays within √2 × tolerance | Counterexample, fixed; proof, key lemma by Z3 |
 | INV-15 | The eraser removes exactly the ink it touches | Property (precision limit stated) |
 | INV-16 | Snapping moves a box ≤ tolerance and never resizes it | Proof + property |
-| INV-17 | Cover significance is monotone in overlap | Z3 + property |
 | INV-19 | Form-field names are stable and unique | Property |
-| INV-20 | Stamp dates parse back; export names are safe | Property |
-| EQ-1..4 | Each optimised hot path equals the original it replaced | Proof sketch (EQ-1 bucket bound by Z3) + property; EQ-4 float64 counterexample, fixed |
+| INV-20 | Stamp dates parse back; export file names are safe | Property |
+| EQ-1 | The indexed superseded-run filter equals the original scan | Proof sketch, bucket bound by Z3 + property |
 | EQ-5 | Text derived after a page edit equals re-extracting the new bytes | Counterexample (font keys), fixed; property with real PDF.js |
 | EQ-6 | Skipping already-loaded fonts' operator lists extracts the same content | Property with real PDF.js |
 
@@ -136,25 +134,16 @@ lines are cleanly separated (within-line spread ≤ 2pt, gaps between lines
 than 2pt from the next line, so the result equals the old comparator's on the
 inputs where that comparator was consistent. The property test checks both.
 
-### INV-10 Canvas runs versus exports
+### INV-10 Canvas runs
 
 **Counterexample on `main` (fixed):** extraction filters superseded paint runs
 once, and the canvas filtered the result a second time. The filter depends on
 order and is not idempotent: three items at one origin with heights 8, 14 and
-3.92 keep two items after the first pass and one after the second. The canvas
-then hid text that the data exports still treated as visible.
+3.92 keep two items after the first pass and one after the second, so the
+canvas hid extracted text the user could never click to edit.
 `groupEditableTextRuns` now takes extraction output as is, and it partitions
 its input into consecutive groups, so every extracted item lands in exactly
 one run.
-
-### INV-11 XLSX well-formedness
-
-**Counterexample on `main` (fixed):** a cell containing U+0001 (which broken
-PDF ToUnicode maps produce) made `sheet1.xml` invalid XML, so the whole
-workbook failed to open. Cells are now stripped of every character outside
-XML 1.0's `Char` production before formula neutralization and escaping. The
-remaining characters match that production by construction, and the
-stripping happens first so a leading control character cannot hide `=`.
 
 ### INV-12 Link sanitizers
 
@@ -211,13 +200,6 @@ radii ≥ 0.01pt. Both are far below a pixel.
 `nearestSnapDelta` has already limited to `|delta| ≤ tolerance`. When it moves
 an edge, `delta = line − edge`, so that edge lands exactly on the guide.
 
-### INV-17 Cover significance
-
-The overlap width and height are `max(0, min(right edges) − max(left edges))`,
-which never shrink when the cover grows. A cover containing the run overlaps
-its whole area (ratio 1 ≥ ½); a disjoint cover overlaps nothing. Z3 proves
-that a cover containing a significant cover is itself significant.
-
 ### INV-19 and INV-20
 
 Property only: `sanitizeFormFieldName` is idempotent and never empty;
@@ -242,18 +224,6 @@ function returns exactly what the frozen original in
   is the original's. Checked with NaN, ±Infinity, -0 and 1e300 inputs; that
   check is how the `bucket += 1` infinite loop at 1e300 was caught before
   commit.
-- **EQ-3 data-export visibility**: covers are grouped by page. The original only compared covers with
-  `pageIndex ===`, which never holds for NaN, so NaN pages are skipped.
-- **EQ-4 export row grouping** (binary search, from `e9a7d80`).
-  **Counterexample in float64 (fixed):** the search looked for the first row
-  head with `head ≤ y + tolerance`, while the original tested
-  `|head − y| ≤ tolerance`. Over the reals these agree (every head is at or
-  above the item), but they round differently, and Z3 found doubles where
-  one holds and the other does not. The search now tests `head − y ≤
-  tolerance`, the original's own expression, and the witness is replayed on
-  the export. **Counterexample (kept):** with NaN `y` the sort comparator is
-  inconsistent and the two can differ. PDF.js transforms are always finite,
-  so this never happens.
 - **EQ-5 page edits** (`tests/properties/equivalence.pages.property.test.ts`):
   after any sequence of rotate, insert and delete on generated PDFs, the text,
   font programs and links derived from the previous extraction equal a fresh
@@ -280,3 +250,9 @@ their checks went with them.
 
 - INV-18 (case-sensitive Replace All) and EQ-2 (Find's visibility filter):
   Find and replace.
+- INV-11 (XLSX well-formedness), INV-17 (cover significance), EQ-3 (export
+  visibility) and EQ-4 (export row grouping): CSV, XLSX and TXT export. Before
+  the removal, Z3's float64 search found that EQ-4's binary search
+  (`head ≤ y + tolerance`) and the scan it replaced (`|head − y| ≤
+  tolerance`) round differently and could put text on different rows. That
+  was fixed, then removed with the feature.

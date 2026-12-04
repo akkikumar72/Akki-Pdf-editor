@@ -306,8 +306,6 @@ export type LoadedPdf = {
   fingerprint?: string;
 };
 
-export type ExportFormat = "pdf" | "txt" | "csv" | "xlsx";
-
 export type ViewportRect = {
   left: number;
   top: number;

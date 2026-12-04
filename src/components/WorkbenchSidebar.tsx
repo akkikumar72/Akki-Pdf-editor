@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { TOOL_BY_ID } from "../editor/toolRegistry";
 import { WORKSPACE_TOOL_SECTIONS, workspaceToolLabel } from "../editor/workspaceTools";
-import type { EditorTool, ExportFormat } from "../types/editor";
+import type { EditorTool } from "../types/editor";
 import type { EditHistoryEntry } from "../state/editModel";
 import { WorkbenchIcon, type WorkbenchIconName } from "./WorkbenchIcon";
 
@@ -42,18 +42,11 @@ type Props = {
   onUndo: () => void;
   onRedo: () => void;
   onRestoreHistory: (id: string) => void;
-  onExport: (format: ExportFormat) => void;
+  onExport: () => void;
   onProperties: () => void;
   onDuplicate: () => void;
   onRemove: () => void;
 };
-
-const exports: { format: ExportFormat; title: string; detail: string; extension: string }[] = [
-  { format: "pdf", title: "Edited PDF", detail: "Your document with all edits applied", extension: "PDF" },
-  { format: "txt", title: "Plain text", detail: "Extract document text", extension: "TXT" },
-  { format: "csv", title: "CSV spreadsheet", detail: "Extract detected table data", extension: "CSV" },
-  { format: "xlsx", title: "Excel workbook", detail: "Table data in a workbook", extension: "XLSX" },
-];
 
 export function WorkbenchSidebar(props: Props) {
   const [active, setActive] = useState("tools");
@@ -308,21 +301,15 @@ export function WorkbenchSidebar(props: Props) {
                 </div>
               </div>
               <div className="workspace-export-list">
-                {exports.map((item) => (
-                  <button key={item.format} disabled={props.disabled} onClick={() => props.onExport(item.format)}>
-                    <span className="workspace-file-type">{item.extension}</span>
-                    <span>
-                      <strong>{item.title}</strong>
-                      <small>{item.detail}</small>
-                    </span>
-                    <WorkbenchIcon name="download-simple" />
-                  </button>
-                ))}
+                <button disabled={props.disabled} onClick={props.onExport}>
+                  <span className="workspace-file-type">PDF</span>
+                  <span>
+                    <strong>Edited PDF</strong>
+                    <small>Your document with all edits applied</small>
+                  </span>
+                  <WorkbenchIcon name="download-simple" />
+                </button>
               </div>
-              <p className="workspace-caption">
-                Text and table exports depend on selectable text in the PDF. Scanned documents need OCR, which is not
-                available here.
-              </p>
               <div className="workspace-tip">
                 <WorkbenchIcon name="shield-check" />
                 <strong>Keep the original</strong>

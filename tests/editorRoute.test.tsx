@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import type { EditHistoryEntry, EditState } from "../src/state/editModel";
 import type { EditorController } from "../src/state/useEditorController";
-import type { EditOperation, EditorTool, ExportFormat, LoadedPdf, TextItem } from "../src/types/editor";
+import type { EditOperation, EditorTool, LoadedPdf, TextItem } from "../src/types/editor";
 
 type AppShellStubProps = {
   header: ReactNode;
@@ -30,7 +30,7 @@ type ToolRibbonStubProps = {
   onRotate: () => void;
   onRotatePage: () => void;
   onRestoreHistory: (id: string) => void;
-  onExport: (format: ExportFormat) => void;
+  onExport: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
 };
@@ -45,7 +45,7 @@ type InspectorStubProps = {
   operationCount: number;
   pageTextItems: TextItem[];
   onUpdate: (id: string, patch: Partial<EditOperation>) => void;
-  onExport: (format: ExportFormat) => void;
+  onExport: () => void;
   onClose?: () => void;
 };
 
@@ -115,7 +115,7 @@ vi.mock("../src/components/ToolRibbon", () => ({
       <button onClick={props.onRotate}>rotate</button>
       <button onClick={props.onRotatePage}>rotate-page</button>
       <button onClick={() => props.onRestoreHistory("h1")}>restore-history</button>
-      <button onClick={() => props.onExport("pdf")}>export</button>
+      <button onClick={props.onExport}>export</button>
       <button onClick={props.onZoomIn}>zoom-in</button>
       <button onClick={props.onZoomOut}>zoom-out</button>
     </div>
@@ -138,7 +138,7 @@ vi.mock("../src/components/Inspector", () => ({
       <span data-testid="op-count">{props.operationCount}</span>
       <span data-testid="page-text-count">{props.pageTextItems.length}</span>
       <button onClick={() => props.onUpdate("id-1", { text: "x" })}>inspector-update</button>
-      <button onClick={() => props.onExport("txt")}>inspector-export</button>
+      <button onClick={props.onExport}>inspector-export</button>
       <button onClick={props.onClose}>close-properties</button>
     </div>
   ),
@@ -365,7 +365,7 @@ describe("EditorRoute - with document", () => {
     clickSidebarTool("text");
     expect(controller.setActiveTool).toHaveBeenCalledWith("text");
     fireEvent.click(screen.getByText("export"));
-    expect(controller.runExport).toHaveBeenCalledWith("pdf");
+    expect(controller.runExport).toHaveBeenCalled();
   });
 
   it("inserts Cross immediately at the page center and returns to Select", () => {
@@ -441,7 +441,7 @@ describe("EditorRoute - with document", () => {
     fireEvent.click(screen.getByText("inspector-update"));
     expect(controller.updateOperation).toHaveBeenCalledWith("id-1", { text: "x" });
     fireEvent.click(screen.getByText("inspector-export"));
-    expect(controller.runExport).toHaveBeenCalledWith("txt");
+    expect(controller.runExport).toHaveBeenCalled();
 
     fireEvent.click(screen.getByText("canvas-notice"));
     expect(controller.setStatus).toHaveBeenCalledWith("hi");

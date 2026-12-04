@@ -1,5 +1,4 @@
 import {
-  Download,
   FileDown,
   FilePlus2,
   FileText,
@@ -16,7 +15,6 @@ import {
 } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 import type { EditHistoryEntry } from "../state/editModel";
-import type { ExportFormat } from "../types/editor";
 import { AkkivoLogo } from "./AkkivoLogo";
 import { Button } from "./ui/button";
 
@@ -29,7 +27,7 @@ type ToolRibbonProps = {
   historyEntries: EditHistoryEntry[];
   scale: number;
   selectedIds: string[];
-  onExport: (format: ExportFormat) => void;
+  onExport: () => void;
   onDeletePage: () => void;
   onHome: () => void;
   onInsertPage: () => void;
@@ -82,31 +80,10 @@ export function ToolRibbon(props: ToolRibbonProps) {
           Local workspace
         </span>
         <div className="tool-ribbon__document-actions" role="toolbar" aria-label="Document actions">
-          <Button size="sm" variant="primary" disabled={props.disabled} onClick={() => props.onExport("pdf")}>
+          <Button size="sm" variant="primary" disabled={props.disabled} onClick={props.onExport}>
             <Save aria-hidden="true" />
             Download PDF
           </Button>
-          <div className="export-menu">
-            <Download aria-hidden="true" />
-            <select
-              aria-label="Export format"
-              disabled={props.disabled}
-              defaultValue=""
-              onChange={(event) => {
-                const value = event.currentTarget.value as ExportFormat | "";
-                if (value) props.onExport(value);
-                event.currentTarget.value = "";
-              }}
-            >
-              <option value="" disabled>
-                Export
-              </option>
-              <option value="pdf">Edited PDF</option>
-              <option value="txt">Text</option>
-              <option value="csv">CSV</option>
-              <option value="xlsx">Excel</option>
-            </select>
-          </div>
         </div>
       </div>
 

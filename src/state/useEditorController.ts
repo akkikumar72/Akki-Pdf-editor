@@ -16,7 +16,6 @@ import type {
   DocumentFonts,
   EditOperation, EditOperationPatch,
   EditorTool,
-  ExportFormat,
   LoadedPdf,
   OperationReplacement,
   PdfRect,
@@ -652,16 +651,15 @@ export function useEditorController() {
   }, [document, editState, pageIndex, restoreDocumentSnapshot, runDocumentMutation]);
 
   const runExport = useCallback(
-    async (format: ExportFormat) => {
+    async () => {
       if (!document) return;
       setIsBusy(true);
-      setStatus(`Exporting ${format.toUpperCase()}...`);
+      setStatus("Exporting PDF...");
       try {
-        const result = await (await loadExportPipeline()).export(format, {
+        const result = await (await loadExportPipeline()).export({
           filename: document.name,
           bytes: document.bytes,
           operations: editState.operations,
-          textItems,
           fonts: documentFonts,
           suppressLinkAnnotationIds: importedLinkAnnotationIds,
         });
@@ -672,16 +670,16 @@ export function useEditorController() {
         // without over-claiming why. The real cause is logged to the console.
         setStatus(
           skipped > 0
-            ? `${format.toUpperCase()} exported · ${skipped} ${skipped === 1 ? "edit" : "edits"} skipped (could not be written — see console for details)`
-            : `${format.toUpperCase()} exported`,
+            ? `PDF exported · ${skipped} ${skipped === 1 ? "edit" : "edits"} skipped (could not be written — see console for details)`
+            : "PDF exported",
         );
       } catch (error) {
-        setStatus(error instanceof Error ? error.message : `Could not export ${format}.`);
+        setStatus(error instanceof Error ? error.message : "Could not export pdf.");
       } finally {
         setIsBusy(false);
       }
     },
-    [document, documentFonts, editState.operations, importedLinkAnnotationIds, textItems],
+    [document, documentFonts, editState.operations, importedLinkAnnotationIds],
   );
 
   return {
