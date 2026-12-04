@@ -1,4 +1,12 @@
-import type { AnnotationOperation, EditOperation, PdfPoint, PdfRect } from "../types/editor";
+import type {
+  AnnotationOperation,
+  DocumentFonts,
+  EditOperation,
+  ImportedLinkAnnotation,
+  PdfPoint,
+  PdfRect,
+  TextItem,
+} from "../types/editor";
 
 export type PageCropBounds = {
   pageIndex: number;
@@ -74,15 +82,86 @@ function remapPageReferences(operations: EditOperation[], remap: (pageIndex: num
   });
 }
 
+const afterInsert = (insertedPageIndex: number) => (pageIndex: number) =>
+  pageIndex >= insertedPageIndex ? pageIndex + 1 : pageIndex;
+
+const afterDelete = (deletedPageIndex: number) => (pageIndex: number) => {
+  if (pageIndex === deletedPageIndex) return null;
+  return pageIndex > deletedPageIndex ? pageIndex - 1 : pageIndex;
+};
+
 export function shiftOperationsForInsertedPage(operations: EditOperation[], insertedPageIndex: number) {
-  return remapPageReferences(operations, (pageIndex) => (pageIndex >= insertedPageIndex ? pageIndex + 1 : pageIndex));
+  return remapPageReferences(operations, afterInsert(insertedPageIndex));
 }
 
 export function shiftOperationsForDeletedPage(operations: EditOperation[], deletedPageIndex: number) {
-  return remapPageReferences(operations, (pageIndex) => {
-    if (pageIndex === deletedPageIndex) return null;
-    return pageIndex > deletedPageIndex ? pageIndex - 1 : pageIndex;
+  return remapPageReferences(operations, afterDelete(deletedPageIndex));
+}
+
+/** What text extraction knows about one revision of the document. */
+export type ExtractedContent = { items: TextItem[]; fonts: DocumentFonts; links: ImportedLinkAnnotation[] };
+
+function remapExtractedPages(content: ExtractedContent, remap: (pageIndex: number) => number | null): ExtractedContent {
+  const move = <T extends { pageIndex: number }>(entries: T[]) =>
+    entries.flatMap((entry) => {
+      const pageIndex = remap(entry.pageIndex);
+      if (pageIndex === null) return [];
+      return [pageIndex === entry.pageIndex ? entry : { ...entry, pageIndex }];
+    });
+  const items = move(content.items);
+  // Extraction only lists fonts some text uses; drop those only a removed page used.
+  const used = new Set(items.map((item) => item.fontKey));
+  const fonts = Object.keys(content.fonts).every((key) => used.has(key))
+    ? content.fonts
+    : Object.fromEntries(Object.entries(content.fonts).filter(([key]) => used.has(key)));
+  return { items, fonts, links: move(content.links) };
+}
+
+/**
+ * Extraction of the document after inserting a blank page, derived from the
+ * previous extraction instead of re-reading every page with PDF.js: a blank
+ * page has no text, and the other pages only change their index.
+ */
+export function extractedContentAfterInsert(content: ExtractedContent, insertedPageIndex: number) {
+  return remapExtractedPages(content, afterInsert(insertedPageIndex));
+}
+
+/** Extraction of the document after deleting a page: its text and links go, the rest shift down. */
+export function extractedContentAfterDelete(content: ExtractedContent, deletedPageIndex: number) {
+  return remapExtractedPages(content, afterDelete(deletedPageIndex));
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array) {
+  if (a.byteLength !== b.byteLength) return false;
+  for (let index = 0; index < a.byteLength; index += 1) if (a[index] !== b[index]) return false;
+  return true;
+}
+
+/**
+ * PDF.js names fonts per loaded document ("g_d0_f1", then "g_d1_f1" on the
+ * next load), so re-extracting a revision renames every font and existing
+ * replacements lose their `embeddedFontKey`. Give each re-extracted font with
+ * the same program bytes as a previous font that font's key again.
+ */
+export function carryOverFontKeys(previous: DocumentFonts, content: ExtractedContent): ExtractedContent {
+  const renamed = new Map<string, string>();
+  const previousFonts = Object.values(previous).filter((info) => info.bytes);
+  for (const info of Object.values(content.fonts)) {
+    if (!info.bytes || previous[info.key]) continue;
+    const match = previousFonts.find((candidate) => sameBytes(candidate.bytes!, info.bytes!));
+    if (match) renamed.set(info.key, match.key);
+  }
+  if (renamed.size === 0) return content;
+  const fonts: DocumentFonts = {};
+  for (const [key, info] of Object.entries(content.fonts)) {
+    const nextKey = renamed.get(key) ?? key;
+    fonts[nextKey] = nextKey === key ? info : { ...info, key: nextKey };
+  }
+  const items = content.items.map((item) => {
+    const nextKey = item.fontKey && renamed.get(item.fontKey);
+    return nextKey ? { ...item, fontKey: nextKey } : item;
   });
+  return { ...content, items, fonts };
 }
 
 /**
