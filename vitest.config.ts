@@ -1,11 +1,39 @@
 import { defineConfig } from "vitest/config";
 
+// Booting jsdom dominated suite time, so pure-logic suites run in plain Node.
+// A `.test.ts` file that needs the DOM goes in DOM_TESTS.
+const DOM_TESTS = [
+  "tests/caret.test.ts",
+  "tests/download.test.ts",
+  "tests/fontRegistry.test.ts",
+  "tests/signatureInk.test.ts",
+  "tests/signatureRaster.test.ts",
+];
+
 export default defineConfig({
   test: {
-    environment: "jsdom",
     exclude: ["**/node_modules/**", "**/dist/**", "tests/e2e/**"],
     globals: true,
     setupFiles: "./tests/setup.ts",
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "node",
+          environment: "node",
+          include: ["tests/**/*.test.ts"],
+          exclude: ["**/node_modules/**", "tests/e2e/**", ...DOM_TESTS],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "dom",
+          environment: "jsdom",
+          include: ["tests/**/*.test.tsx", ...DOM_TESTS],
+        },
+      },
+    ],
     coverage: {
       provider: "v8",
       include: ["src/**"],
