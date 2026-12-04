@@ -137,8 +137,8 @@ export class ExportPipeline {
     // Items arrive page-by-page in descending y, so each page's row heads are
     // also in descending y. Every head sits at or above the current item, which
     // reduces the original linear "first matching row" scan to a binary search
-    // for the first head with y <= item.y + tolerance — O(n log n) overall
-    // instead of O(n²) on text-dense documents.
+    // for the first head within tolerance — O(n log n) overall instead of
+    // O(n²) on text-dense documents.
     let pageRows: TextItem[][] = [];
     let currentPage = -1;
     for (const item of sorted) {
@@ -146,12 +146,15 @@ export class ExportPipeline {
         currentPage = item.pageIndex;
         pageRows = [];
       }
-      const limit = item.rect.y + Math.max(4, item.rect.height * 0.6);
+      const tolerance = Math.max(4, item.rect.height * 0.6);
       let low = 0;
       let high = pageRows.length;
       while (low < high) {
         const mid = (low + high) >> 1;
-        if (pageRows[mid][0].rect.y <= limit) high = mid;
+        // `head - y <= tolerance`, not `head <= y + tolerance`: the two round
+        // differently, and only the former matches the first-match scan
+        // (|head - y| <= tolerance, with head >= y here). Z3 found the case.
+        if (pageRows[mid][0].rect.y - item.rect.y <= tolerance) high = mid;
         else low = mid + 1;
       }
       if (low < pageRows.length) {
