@@ -1,6 +1,5 @@
 import { AkkivoLogoLink } from "../components/AkkivoLogo";
 import { LegalNotice } from "../components/LegalNotice";
-import "../styles/pricing.css";
 
 export function PricingSuccessRoute() {
   return (

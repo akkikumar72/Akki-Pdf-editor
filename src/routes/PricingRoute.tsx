@@ -1,7 +1,6 @@
 import { AkkivoLogoLink } from "../components/AkkivoLogo";
 import { LegalNotice } from "../components/LegalNotice";
 import { parsePolarCheckoutUrl, SOURCE_VERSION_URL, SUPPORTER_CHECKOUT_ENV } from "../config/pricing";
-import "../styles/pricing.css";
 
 const freeFeatures = [
   "Unlimited local PDF editing",
