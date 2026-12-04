@@ -87,10 +87,6 @@ Deep-audit findings fixed in the same session that produced plans 019-023:
   adding manual tab-order controls.
 - **Publish for others to fill and sign**: this requires an intentional hosted
   service and conflicts with the current fully client-side model.
-- **Committed video binaries (~10MB)** in `video/public/`: keep, LFS, or
-  external hosting; history rewrite is a separate call.
-- **Remotion workspace split** (~120MB dev-only install weight in the root
-  workspace): move `video/` to its own package, or accept and document.
 - **CSP `style-src 'unsafe-inline'`**: removing it requires refactoring ~27
   inline-style positioning sites; likely accept as-is (positioning is
   geometry, not untrusted content).

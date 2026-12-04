@@ -252,11 +252,6 @@ They retain their own terms:
 
 ${devDependencySummary()}
 
-The Remotion packages use the separate, non-OSI Remotion License. They are
-development-only video tooling and are not covered by Akkivo's AGPL grant.
-Commercial organizations may require a paid Remotion licence. Complete terms:
-https://www.remotion.dev/docs/license
-
 PRODUCTION DEPENDENCY LICENCE TEXTS
 
 ${packageSections}

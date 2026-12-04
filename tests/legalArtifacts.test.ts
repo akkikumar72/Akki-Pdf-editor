@@ -13,6 +13,5 @@ describe("third-party notices", () => {
     expect(notice).toContain("Solar by 480 Design under CC BY 4.0");
     expect(notice).toContain("Phosphor Icons");
     expect(notice).toContain("Better Auth Inc.");
-    expect(notice).toContain("non-OSI Remotion License");
   });
 });

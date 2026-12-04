@@ -106,6 +106,3 @@ Commercial licences with alternative terms may be available under a separate wri
 [licensing inquiry](https://github.com/akkikumar72/Akki-Pdf-editor/issues) to discuss that option. Third-party
 dependencies and assets retain their own licence terms. See [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and
 [CONTRIBUTING.md](CONTRIBUTING.md). Copyright © 2026 Akkivo.
-
-The Remotion video toolchain uses a separate, non-OSI licence and is not included in the deployed browser app. Do not
-describe the complete development toolchain as entirely open source while those dependencies remain in this repository.
