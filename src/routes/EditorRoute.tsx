@@ -241,6 +241,7 @@ export function EditorRoute() {
               activePage={editor.pageIndex}
               pageCount={document.pageCount}
               pdfBytes={document.bytes}
+              pageSizes={editor.pageSizes}
               onSelect={editor.setPageIndex}
             />
           }

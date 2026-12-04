@@ -1,5 +1,6 @@
 import { Document, Page } from "react-pdf";
 import "./pdfjsWorker";
+import { revisionKey } from "./pdfRevision";
 import { Copy, Crop, ImagePlus, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -1110,7 +1111,11 @@ export function PdfCanvas({
           onPointerLeave={() => setEraserHover(null)}
           onClick={handleStageClick}
         >
-          <Document file={pdfFile} loading={<div className="pdf-loading">Rendering PDF...</div>}>
+          <Document
+            key={revisionKey(document.bytes)}
+            file={pdfFile}
+            loading={<div className="pdf-loading">Rendering PDF...</div>}
+          >
             <Page
               pageNumber={pageIndex + 1}
               scale={scale}
