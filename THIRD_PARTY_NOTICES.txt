@@ -87,8 +87,6 @@ They retain their own terms:
 
 - @eslint/js@9.17.0: MIT
 - @playwright/test@1.60.0: Apache-2.0
-- @remotion/cli@4.0.489: SEE LICENSE IN LICENSE.md
-- @remotion/google-fonts@4.0.489: SEE LICENSE IN LICENSE.md
 - @testing-library/jest-dom@6.9.1: MIT
 - @testing-library/react@16.3.2: MIT
 - @types/node@22.19.21: MIT
@@ -104,18 +102,12 @@ They retain their own terms:
 - globals@15.14.0: MIT
 - jsdom@29.1.1: MIT
 - prettier@3.4.2: MIT
-- remotion@4.0.489: SEE LICENSE IN LICENSE.md
 - typescript@5.7.3: Apache-2.0
 - typescript-eslint@8.18.2: MIT
 - vite@8.0.16: MIT
 - vite-plugin-static-copy@4.1.1: MIT
 - vitest@4.1.8: MIT
 - z3-solver@5.4.2: MIT
-
-The Remotion packages use the separate, non-OSI Remotion License. They are
-development-only video tooling and are not covered by Akkivo's AGPL grant.
-Commercial organizations may require a paid Remotion licence. Complete terms:
-https://www.remotion.dev/docs/license
 
 PRODUCTION DEPENDENCY LICENCE TEXTS
 

@@ -18,9 +18,6 @@ const publicBrandSurfaces = [
   "src/components/ToolRibbon.tsx",
   "src/routes/PricingRoute.tsx",
   "src/routes/PricingSuccessRoute.tsx",
-  "video/src/AkkiShowcase.tsx",
-  "video/src/AkkiShowcasePoster.tsx",
-  "video/src/components/EditorWorkspace.tsx",
 ] as const;
 
 describe("Akkivo branding", () => {
