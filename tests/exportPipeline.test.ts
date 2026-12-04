@@ -222,6 +222,15 @@ describe("export pipeline – edit-aware data export", () => {
     expect(csv).toContain("Amount");
   });
 
+  it("never lets a cover with a NaN page hide a NaN-page item (NaN equals no page)", () => {
+    const rect = { x: 10, y: 700, width: 40, height: 12 };
+    const csv = new ExportPipeline().toCsv(
+      [{ str: "Orphan", pageIndex: Number.NaN, rect }],
+      [{ id: "w", type: "whiteout", pageIndex: Number.NaN, rect, color: "#ffffff", createdAt: 1 }],
+    );
+    expect(csv).toContain("Orphan");
+  });
+
   it("drops source text covered by a dedicated redaction from TXT, CSV, and XLSX", () => {
     const operations = [
       {
