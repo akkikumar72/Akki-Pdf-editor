@@ -212,8 +212,8 @@ export function ToolHub({
               <div>
                 <WorkbenchIcon name="download-simple" />
                 <span>
-                  <strong>Export your way</strong>
-                  <small>PDF, text, CSV, or Excel</small>
+                  <strong>Export your PDF</strong>
+                  <small>A new copy with every edit applied</small>
                 </span>
               </div>
             </div>

@@ -124,16 +124,6 @@
   background: var(--color-accent-soft);
   color: var(--color-accent);
 }
-.tool-ribbon--compact .export-menu {
-  height: 36px;
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  border-color: var(--color-rule);
-  font-size: 12px;
-}
-.tool-ribbon--compact .export-menu select {
-  min-height: 34px;
-}
 .studio-fit-button {
   border: 0;
   background: transparent;
@@ -779,9 +769,6 @@
     min-width: 0;
   }
   .tool-ribbon--compact .tool-ribbon__document-actions .button svg {
-    display: none;
-  }
-  .tool-ribbon--compact .export-menu {
     display: none;
   }
   .tool-ribbon--compact .tool-ribbon__editing-bar {

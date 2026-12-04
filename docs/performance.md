@@ -14,8 +14,6 @@ with 400 edit operations, a size a long contract or report reaches.
 | Text grouping on document load (`collapseSupersededPaintRuns`, whole document) | 2,214 ms | 7.6 ms | **≈290×** |
 | Group delete: remove 500 of 2,000 operations | 0.71 ms | 0.021 ms | 34× |
 | Group move: translate 500 of 2,000 operations | 0.74 ms | 0.067 ms | 11× |
-| TXT export, whole document | 33.7 ms | 5.1 ms | 6.6× |
-| CSV export, whole document | 36.5 ms | 7.8 ms | 4.7× |
 | Editable runs for one page (canvas) | 0.098 ms | 0.038 ms | 2.6× |
 | Drag start: alignment guides | 0.084 ms | 0.059 ms | 1.4× |
 | Ink commit: simplify an 8,000-point stroke | 0.22 ms | 0.37 ms | 0.6× (slower, now bounded error; see INV-14) |
@@ -25,8 +23,6 @@ What changed:
 - **Load:** every text item was compared with every run of every page
   (O(n²) over the document). Runs are now indexed per page and per 8pt line
   band, which is O(n). The 2.2 s main-thread freeze on a 200-page PDF is gone.
-- **Exports:** each item was tested against every cover on every page.
-  Covers are now grouped by page.
 - **Group edits:** `Array#includes` inside `map`/`filter` became `Set` lookups.
 - **Canvas:** the canvas no longer re-runs the superseded-run filter on
   extraction output (that was also a correctness bug, INV-10).

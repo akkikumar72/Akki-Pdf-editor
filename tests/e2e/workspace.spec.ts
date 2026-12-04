@@ -1,7 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import { readFile } from "node:fs/promises";
-import { unzipSync, strFromU8 } from "fflate";
 import { WORKSPACE_TOOL_SECTIONS } from "../../src/editor/workspaceTools";
 
 async function blank(page: Page) {
@@ -103,7 +102,7 @@ test("all nine form tools place fields and export a readable PDF", async ({ page
   expect(pdf.getForm().getFields().length).toBeGreaterThanOrEqual(7);
 });
 
-test("page organization, zoom, fit, history, help and every export format work from the sidebar", async ({
+test("page organization, zoom, fit, history, help and PDF export work from the sidebar", async ({
   page,
 }, testInfo) => {
   await page.goto("/");
@@ -135,25 +134,13 @@ test("page organization, zoom, fit, history, help and every export format work f
   await panel(page, "Help");
   await expect(page.getByText(/original text remains extractable/)).toBeVisible();
   await panel(page, "Export");
-  for (const [format, label] of [
-    ["pdf", /Edited PDF Your document/],
-    ["txt", /Plain text Extract/],
-    ["csv", /CSV spreadsheet Extract/],
-    ["xlsx", /Excel workbook Table/],
-  ] as const) {
-    const promise = page.waitForEvent("download");
-    await page.getByRole("button", { name: label }).click();
-    const download = await promise;
-    expect(download.suggestedFilename()).toMatch(new RegExp(`\\.${format}$`));
-    const file = testInfo.outputPath(`export.${format}`);
-    await download.saveAs(file);
-    const bytes = await readFile(file);
-    expect(bytes.length).toBeGreaterThan(20);
-    if (format === "pdf") expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
-    if (format === "txt") expect(bytes.toString()).toContain("Sample Invoice");
-    if (format === "csv") expect(bytes.toString()).toContain("Design services");
-    if (format === "xlsx") expect(strFromU8(unzipSync(bytes)["xl/worksheets/sheet1.xml"])).toContain("Design services");
-  }
+  const promise = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Edited PDF Your document/ }).click();
+  const download = await promise;
+  expect(download.suggestedFilename()).toMatch(/\.pdf$/);
+  const file = testInfo.outputPath("export.pdf");
+  await download.saveAs(file);
+  expect((await PDFDocument.load(await readFile(file))).getPageCount()).toBe(2);
 });
 
 for (const width of [320, 375, 414, 768]) {

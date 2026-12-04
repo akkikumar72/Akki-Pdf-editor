@@ -124,13 +124,10 @@ describe("Inspector", () => {
     });
   });
 
-  it("renders export buttons and fires every export format", () => {
+  it("renders the PDF export button", () => {
     const { onExport } = renderInspector(undefined);
     fireEvent.click(screen.getByRole("button", { name: /PDF/ }));
-    fireEvent.click(screen.getByRole("button", { name: /TXT/ }));
-    fireEvent.click(screen.getByRole("button", { name: /CSV/ }));
-    fireEvent.click(screen.getByRole("button", { name: /XLSX/ }));
-    expect(onExport.mock.calls.map((c) => c[0])).toEqual(["pdf", "txt", "csv", "xlsx"]);
+    expect(onExport).toHaveBeenCalledOnce();
   });
 
   it("renders the page text sample, slicing to 18 items", () => {

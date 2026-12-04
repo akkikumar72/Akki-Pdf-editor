@@ -68,13 +68,12 @@ browser; edits are modeled as overlay operations and only written into PDF bytes
     Only `http`/`https`/`mailto` survive; `javascript:`/`data:` are rejected.
   - Imported files are validated by size + magic bytes (`src/utils/fileValidation.ts`)
     before parsing.
-  - CSV/XLSX cells starting with `= + - @` are formula-neutralized in `exportPipeline.ts`.
   - `<img>` overlays only render `data:image/(png|jpeg)` sources.
 - PDF.js documents opened in `pdfEngine` are destroyed in a `finally` block.
 - Reading order goes through `sortInReadingOrder` (`src/utils/textRunGrouping.ts`). Never sort text with
   a pairwise "within N pt" comparator: it is not transitive.
 - `collapseSupersededPaintRuns` runs once, at extraction. It is not idempotent, so consumers
-  (`groupEditableTextRuns`, exports) take its output as is.
+  (`groupEditableTextRuns`) take its output as is.
 - Page insert/delete renumber every page reference, including internal link targets
   (`src/editor/pageOperations.ts`).
 - The reducer's `commit` returns the state unchanged when nothing changed, so no undo step is empty.

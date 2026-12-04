@@ -1526,7 +1526,7 @@ describe("runExport", () => {
   it("no-ops without a document", async () => {
     const { result } = renderHook(() => useEditorController());
     await act(async () => {
-      await result.current.runExport("pdf");
+      await result.current.runExport();
     });
     expect(mockedExport.export).not.toHaveBeenCalled();
   });
@@ -1535,7 +1535,7 @@ describe("runExport", () => {
     const { result } = renderHook(() => useEditorController());
     await openDocument(result);
     await act(async () => {
-      await result.current.runExport("pdf");
+      await result.current.runExport();
     });
     expect(mockedExport.export).toHaveBeenCalled();
     expect(result.current.status).toBe("PDF exported");
@@ -1546,7 +1546,7 @@ describe("runExport", () => {
     await openDocument(result);
     mockedExport.export.mockResolvedValue({ skippedOperations: [textOp({ text: "日本語" })] });
     await act(async () => {
-      await result.current.runExport("pdf");
+      await result.current.runExport();
     });
     expect(result.current.status).toBe("PDF exported · 1 edit skipped (could not be written — see console for details)");
 
@@ -1554,7 +1554,7 @@ describe("runExport", () => {
       skippedOperations: [textOp({ id: "a" }), textOp({ id: "b" })],
     });
     await act(async () => {
-      await result.current.runExport("pdf");
+      await result.current.runExport();
     });
     expect(result.current.status).toBe("PDF exported · 2 edits skipped (could not be written — see console for details)");
   });
@@ -1564,7 +1564,7 @@ describe("runExport", () => {
     await openDocument(result);
     mockedExport.export.mockRejectedValue(new Error("export failed"));
     await act(async () => {
-      await result.current.runExport("txt");
+      await result.current.runExport();
     });
     expect(result.current.status).toBe("export failed");
   });
@@ -1574,9 +1574,9 @@ describe("runExport", () => {
     await openDocument(result);
     mockedExport.export.mockRejectedValue("x");
     await act(async () => {
-      await result.current.runExport("csv");
+      await result.current.runExport();
     });
-    expect(result.current.status).toBe("Could not export csv.");
+    expect(result.current.status).toBe("Could not export pdf.");
   });
 });
 
@@ -1631,12 +1631,9 @@ describe("imported PDF links", () => {
     const { result } = renderHook(() => useEditorController());
     await openDocument(result);
     await act(async () => {
-      await result.current.runExport("pdf");
+      await result.current.runExport();
     });
-    expect(mockedExport.export).toHaveBeenCalledWith(
-      "pdf",
-      expect.objectContaining({ suppressLinkAnnotationIds: ["13R"] }),
-    );
+    expect(mockedExport.export).toHaveBeenCalledWith(expect.objectContaining({ suppressLinkAnnotationIds: ["13R"] }));
   });
 });
 

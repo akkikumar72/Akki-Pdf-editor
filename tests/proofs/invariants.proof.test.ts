@@ -7,11 +7,7 @@ import fc from "fast-check";
 import { afterAll, describe, expect, it } from "vitest";
 import { clampRect, pdfPointToViewport, pdfRectToViewport, viewportPointToPdf, viewportRectToPdf } from "../../src/utils/coordinates";
 import { clampToolbarLeft } from "../../src/utils/toolbarPlacement";
-import { isTextRectSignificantlyCovered } from "../../src/utils/textSearch";
 import { padReplacementCoverRect, textBaselineDrawY, textBaselineTopPaddingPx } from "../../src/utils/textMetrics";
-import { ExportPipeline } from "../../src/engine/exportPipeline";
-import type { TextItem } from "../../src/types/editor";
-import { referenceGroupRows } from "../properties/reference/textVisibility";
 import { check, shutdownZ3, z3, type Z3 } from "./z3";
 
 afterAll(shutdownZ3);
@@ -67,22 +63,6 @@ describe("PROVED over the reals", () => {
       Z3.And(placed.ge(8), placed.add(w).le(S.sub(8)), Z3.Implies(Z3.And(left.ge(8), left.le(maxLeft)), placed.eq(left))),
     );
     expect((await check(Z3, [w.gt(0)], claim)).result).toBe("unsat");
-  });
-
-  it("INV-17 hiding a text run is monotone: a cover that grows never un-hides it", async () => {
-    const Z3 = await z3();
-    const { real, val, min, max } = helpers(Z3);
-    const [ix, iy, iw, ih, cx, cy, cw, ch, bx, by, bw, bh] = ["ix", "iy", "iw", "ih", "cx", "cy", "cw", "ch", "bx", "by", "bw", "bh"].map(real);
-    const overlap = (x: Real, y: Real, w: Real, h: Real) => {
-      const ox = max(val(0), min(ix.add(iw), x.add(w)).sub(max(ix, x)));
-      const oy = max(val(0), min(iy.add(ih), y.add(h)).sub(max(iy, y)));
-      return ox.mul(oy);
-    };
-    // isTextRectSignificantlyCovered: overlap / area >= 1/2 with area > 0
-    const covered = (x: Real, y: Real, w: Real, h: Real) => overlap(x, y, w, h).ge(iw.mul(ih).mul("1/2"));
-    const contains = [bx.le(cx), by.le(cy), bx.add(bw).ge(cx.add(cw)), by.add(bh).ge(cy.add(ch))];
-    const claim = Z3.Implies(covered(cx, cy, cw, ch), covered(bx, by, bw, bh));
-    expect((await check(Z3, [iw.gt(0), ih.gt(0), cw.ge(0), ch.ge(0), ...contains], claim)).result).toBe("unsat");
   });
 
   it("regression baseline-padding: the overlay baseline sits exactly where the PDF writer draws it", async () => {
@@ -185,44 +165,13 @@ describe("COUNTEREXAMPLES found by Z3 and confirmed on the shipped code", () => 
     expect(clamped.x + clamped.width).toBeGreaterThan(page);
     expect(clamped.x + clamped.width - page).toBeLessThan(1e-12);
   });
-
-  it("EQ-4 in float64: the binary-search row grouping and the original scan disagree at rounding boundaries (fixed)", async () => {
-    const Z3 = await z3();
-    const sort = Z3.Float.sort64();
-    const rm = Z3.FloatRM.RNE();
-    const [head, y] = ["head", "y"].map((name) => Z3.Float.const(name, sort));
-    const finite = (value: typeof head) => Z3.And(Z3.Not(value.isNaN()), Z3.Not(value.isInf()));
-    // One witness is enough: a 5pt item, whose tolerance is Math.max(4, 5 * 0.6) = 4.
-    const itemHeight = 5;
-    const tolerance = Z3.Float.val(Math.max(4, itemHeight * 0.6), sort);
-    const assumptions = [
-      finite(head), finite(y),
-      head.ge(y), // rows are scanned top-down, so every row head is at or above the item
-    ];
-    // Original: |head - y| <= tolerance. Binary search on main: head <= y + tolerance.
-    const original = head.sub(rm, y).le(tolerance);
-    const binarySearch = head.le(y.add(rm, tolerance));
-    const { result, model } = await check(Z3, assumptions, original.eq(binarySearch));
-    expect(result).toBe("sat");
-    const value = (expr: typeof head) => (model!.eval(expr) as unknown as { value: () => number }).value();
-    const [h, itemY] = [value(head), value(y)];
-    const tol = Math.max(4, itemHeight * 0.6);
-    expect(h - itemY <= tol).not.toBe(h <= itemY + tol);
-    // Replay on rows: the head row, then the item Z3 chose.
-    const items: TextItem[] = [
-      { str: "head", pageIndex: 0, rect: { x: 0, y: h, width: 10, height: 1 } },
-      { str: "item", pageIndex: 0, rect: { x: 20, y: itemY, width: 10, height: itemHeight } },
-    ];
-    const text = (rows: TextItem[][]) => rows.map((row) => row.map((entry) => entry.str).join(" ")).join("\n");
-    expect(new ExportPipeline().toText(items, [])).toBe(text(referenceGroupRows(items)));
-  });
 });
 
 // The transcriptions above must describe the shipped functions: compare each
 // one with its TypeScript counterpart on random inputs.
 describe("transcriptions match the shipped functions", () => {
   const finite = (min: number, max: number) => fc.double({ min, max, noNaN: true, noDefaultInfinity: true });
-  it("coordinates, clamps, cover significance, text metrics", () => {
+  it("coordinates, clamps, text metrics", () => {
     fc.assert(
       fc.property(finite(-500, 900), finite(-500, 900), finite(0.5, 300), finite(0.5, 300), finite(1, 2000), finite(0.1, 8), (x, y, w, h, H, s) => {
         const point = viewportPointToPdf(pdfPointToViewport({ x, y }, H, s), H, s);
@@ -242,11 +191,6 @@ describe("transcriptions match the shipped functions", () => {
         expect(textBaselineDrawY({ x, y, width: w, height: h }, fs) - y).toBeCloseTo(fs * 0.22, 9);
         const box = h * s;
         expect(textBaselineTopPaddingPx(box, fs, s)).toBeCloseTo(Math.max(0, box - fs * 0.22 * s - fs * 0.88 * s), 9);
-        const item = { x, y, width: w, height: h };
-        const coverRect = { x: x + w / 3, y, width: w, height: h };
-        const ox = Math.max(0, Math.min(item.x + item.width, coverRect.x + coverRect.width) - Math.max(item.x, coverRect.x));
-        const oy = Math.max(0, Math.min(item.y + item.height, coverRect.y + coverRect.height) - Math.max(item.y, coverRect.y));
-        expect(isTextRectSignificantlyCovered(item, coverRect)).toBe((ox * oy) / (w * h) >= 0.5);
       }),
     );
   });

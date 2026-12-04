@@ -103,24 +103,7 @@ describe("ToolRibbon", () => {
       const props = makeProps();
       render(<ToolRibbon {...props} />);
       fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));
-      expect(props.onExport).toHaveBeenCalledWith("pdf");
-    });
-
-    it("exports a chosen format and resets the select", () => {
-      const props = makeProps();
-      render(<ToolRibbon {...props} />);
-      const select = screen.getByLabelText("Export format") as HTMLSelectElement;
-      fireEvent.change(select, { target: { value: "csv" } });
-      expect(props.onExport).toHaveBeenCalledWith("csv");
-      expect(select.value).toBe("");
-    });
-
-    it("ignores the empty export selection", () => {
-      const props = makeProps();
-      render(<ToolRibbon {...props} />);
-      const select = screen.getByLabelText("Export format") as HTMLSelectElement;
-      fireEvent.change(select, { target: { value: "" } });
-      expect(props.onExport).not.toHaveBeenCalled();
+      expect(props.onExport).toHaveBeenCalled();
     });
   });
 

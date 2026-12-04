@@ -260,8 +260,8 @@ export function sortInReadingOrder<T extends TextItem>(items: readonly T[]): T[]
 /**
  * Merges extracted items into editable line runs. Expects extraction output,
  * which `collapseSupersededPaintRuns` has already filtered once: that filter
- * is order-dependent and not idempotent, so a second pass here could hide
- * text that Find and the data exports still treat as visible.
+ * is order-dependent and not idempotent, so a second pass here would hide
+ * extracted text the user can never edit.
  */
 export function groupEditableTextRuns(items: TextItem[]) {
   const sorted = sortInReadingOrder(items);

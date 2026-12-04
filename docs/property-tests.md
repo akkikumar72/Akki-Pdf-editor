@@ -15,20 +15,6 @@ properties in Chromium.
 The geometry fixes below marked "Z3" are also proved for every real input
 in `tests/proofs/invariants.proof.test.ts` (see `docs/invariants.md`).
 
-## Data export — `regressions.export.property.test.ts`
-
-| Bug | Fix | Property |
-|---|---|---|
-| csv-formula-basic | f1e7d6b | CSV and XLSX prefix exactly the cells a spreadsheet could evaluate, and keep every other cell verbatim |
-| csv-formula-lf | 755d07e | (same property; inputs include a leading `\n`, `\r`, `\t`) |
-| csv-formula-ws | e9a7d80 | (same property; inputs include leading spaces and NBSP) |
-| export-edit-aware | 2dafdba | A replacement covering a source run exports its own text, never the original |
-| export-zero-area | 2dafdba | A zero-area run is never counted as covered |
-| manual-whiteout-leak | e9a7d80 | A whiteout text op without a source rect hides the originals under its rect from exports |
-| later-cover-hides-added | c899419 | Added text is hidden by a later whiteout and kept when the whiteout came first |
-| find-narrow-cover | c899419 | A cover smaller than half the run never hides it; growing a cover never un-hides a run |
-| row-grouping-first-match | e9a7d80 | Binary-search row grouping equals the original first-match scan (`equivalence.property.test.ts`) |
-
 ## PDF writers — `regressions.writers.property.test.ts`
 
 Run against real pdf-lib documents and real WinAnsi standard fonts.
@@ -162,8 +148,7 @@ fixed on this branch, and the property now guards each one:
 - Throwing a falsy value blanked the page instead of showing the error fallback.
 - Line breaks and tabs stopped multi-line text from reusing the document's font.
 
-The invariant checks and Z3 found more, including a float64 rounding
-difference in export row grouping; see `docs/invariants.md`.
+The invariant checks and Z3 found more; see `docs/invariants.md`.
 
 Speeding up page edits also found one, now covered by
 `tests/e2e/pageEdits.spec.ts`: two page edits in a row crashed the page
@@ -182,3 +167,7 @@ them:
 
 - Pricing and Polar checkout: checkout-link guard (8716862), pricing-copy (7b20a7f).
 - Find and replace: find-case-fold (e9a7d80), and the Find half of manual-whiteout-leak.
+- CSV, XLSX and TXT export: csv-formula-basic (f1e7d6b), csv-formula-lf (755d07e),
+  csv-formula-ws (e9a7d80), export-edit-aware and export-zero-area (2dafdba),
+  manual-whiteout-leak (e9a7d80), later-cover-hides-added and find-narrow-cover
+  (c899419), row-grouping-first-match (e9a7d80).
