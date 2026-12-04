@@ -52,7 +52,7 @@ export function ToolRibbon(props: ToolRibbonProps) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   // Escape closes the history dialog, matching the convention every other
-  // dialog in the app already follows (LinkPropertiesDialog, SignatureModal).
+  // dialog in the app already follows (LinkPropertiesDialog).
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Escape" || !historyOpen) return;
     event.stopPropagation();

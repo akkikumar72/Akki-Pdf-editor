@@ -9,7 +9,6 @@ const destinations: { id: string; label: string; icon: WorkbenchIconName; descri
   { id: "tools", label: "All tools", icon: "squares-four", description: "Everything you need, within reach." },
   { id: "pages", label: "Pages", icon: "files", description: "Navigate and organize your document." },
   { id: "annotate", label: "Annotate", icon: "highlighter", description: "Leave a clear mark. Keep the context." },
-  { id: "sign", label: "Sign", icon: "signature", description: "Add your signature and finishing touches." },
   {
     id: "history",
     label: "History",
@@ -76,8 +75,7 @@ export function WorkbenchSidebar(props: Props) {
     if (window.innerWidth < 1000) setCollapsed(true);
   };
   const sections = WORKSPACE_TOOL_SECTIONS.filter((section) => {
-    if (active === "annotate") return ["Annotate & draw", "Shapes"].includes(section.label);
-    if (active === "sign") return section.label === "Sign & stamp";
+    if (active === "annotate") return section.label !== "Edit document";
     return true;
   }).map((section) => ({
     ...section,
@@ -87,7 +85,7 @@ export function WorkbenchSidebar(props: Props) {
         .includes(query.trim().toLowerCase()),
     ),
   }));
-  const toolPanel = ["tools", "annotate", "sign"].includes(active);
+  const toolPanel = ["tools", "annotate"].includes(active);
 
   return (
     <div className={`workspace-sidebar${collapsed ? " is-collapsed" : ""}`}>
@@ -193,7 +191,7 @@ export function WorkbenchSidebar(props: Props) {
                   <div className="workspace-empty">
                     <WorkbenchIcon name="magnifying-glass" />
                     <strong>No matching tools</strong>
-                    <p>Try text, signature, or crop.</p>
+                    <p>Try text, stamp, or crop.</p>
                     <button onClick={() => setQuery("")}>Show all tools</button>
                   </div>
                 )}
@@ -357,7 +355,7 @@ export function WorkbenchSidebar(props: Props) {
               <section>
                 <h3>What is supported</h3>
                 <p>
-                  Edit text, annotate, add images and signatures, organize pages, and export. OCR, PDF
+                  Edit text, annotate, add images and stamps, organize pages, and export. OCR, PDF
                   merging, encryption, and cloud imports are not available.
                 </p>
               </section>

@@ -767,8 +767,8 @@ describe("PdfEngine.savePdf – shapes and ink", () => {
   });
 });
 
-describe("PdfEngine.savePdf – images, signatures and stamps", () => {
-  it("embeds png images and image-mode signatures", async () => {
+describe("PdfEngine.savePdf – images and stamps", () => {
+  it("embeds png and jpeg images", async () => {
     const original = await blankPdfBytes();
     const operations: EditOperation[] = [
       {
@@ -790,17 +790,6 @@ describe("PdfEngine.savePdf – images, signatures and stamps", () => {
         createdAt: 2,
       },
       {
-        id: "sig_image",
-        type: "signature",
-        mode: "image",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 540, width: 120, height: 50 },
-        value: PNG_DATA_URL,
-        color: "#000000",
-        fontFamily: "Helvetica",
-        createdAt: 3,
-      },
-      {
         id: "img_no_mime",
         type: "image",
         pageIndex: 0,
@@ -814,25 +803,14 @@ describe("PdfEngine.savePdf – images, signatures and stamps", () => {
     const out = await pdfEngine.savePdf(original, operations);
     const reloaded = await PDFDocument.load(out);
     const xObjects = reloaded.getPage(0).node.Resources()?.lookup(PDFName.of("XObject"), PDFDict);
-    // One embedded image XObject per drawImage call (2 image ops + 1 image-mode
-    // signature + 1 no-mime-segment image) -- not just "the bytes reload".
-    expect(xObjects?.keys()).toHaveLength(4);
+    // One embedded image XObject per drawImage call (2 image ops + 1
+    // no-mime-segment image) -- not just "the bytes reload".
+    expect(xObjects?.keys()).toHaveLength(3);
   });
 
-  it("draws a typed signature and a stamp", async () => {
+  it("draws a stamp", async () => {
     const original = await blankPdfBytes();
     const operations: EditOperation[] = [
-      {
-        id: "sig_typed",
-        type: "signature",
-        mode: "typed",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 500, width: 160, height: 50 },
-        value: "Akki",
-        color: "#0033aa",
-        fontFamily: "Times New Roman",
-        createdAt: 1,
-      },
       {
         id: "stamp_1",
         type: "stamp",

@@ -8,7 +8,6 @@ import type {
   PdfRect,
   RedactionOperation,
   ShapeOperation,
-  SignatureOperation,
   StampOperation,
   TextOperation,
 } from "../types/editor";
@@ -417,24 +416,6 @@ async function drawImageAt(pdf: PDFDocument, page: PDFPage, dataUrl: string, rec
 
 export async function writeImage(pdf: PDFDocument, page: PDFPage, operation: ImageOperation, opacity: number) {
   await drawImageAt(pdf, page, operation.dataUrl, operation.rect, opacity);
-}
-
-export async function writeSignature(pdf: PDFDocument, page: PDFPage, operation: SignatureOperation, opacity: number, ctx: WriterContext) {
-  const rect = operation.rect;
-  if (operation.mode === "image") {
-    await drawImageAt(pdf, page, operation.value, rect, opacity);
-    return;
-  }
-
-  const font = await ctx.getFont(operation.fontFamily);
-  page.drawText(operation.value, {
-    x: rect.x,
-    y: rect.y + rect.height * 0.25,
-    size: Math.min(rect.height * 0.55, 36),
-    font,
-    color: hexToRgb(operation.color),
-    opacity,
-  });
 }
 
 export async function writeStamp(page: PDFPage, operation: StampOperation, opacity: number, ctx: WriterContext) {

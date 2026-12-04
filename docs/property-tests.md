@@ -64,7 +64,7 @@ Run against real pdf-lib documents and real WinAnsi standard fonts.
 | Bug | Fix | Property |
 |---|---|---|
 | undo-survives-page-ops | 2fd4c03, c899419 | Undoing a document edit restores operations and selection; history stays ≤ 80 steps, ≤ 6 snapshots, ≤ 256 MB |
-| retired-table-region | e9a7d80 | Restored sessions never contain a retired type and keep the rest in order |
+| retired-table-region | e9a7d80 | Restored sessions never contain a retired type (table regions, form fields, signatures) and keep the rest in order |
 | session-count-parity | 2925759 | The recent list reports exactly the number of edits a restore brings back (fake IndexedDB) |
 | patch-id-type | d40aa6d (runtime hole fixed on this branch) | An update can never re-key or re-type an operation |
 | sanitize-url | f1e7d6b | A sanitized URL is http(s) or a bare mailto, and sanitizing is idempotent |
@@ -75,7 +75,6 @@ Run against real pdf-lib documents and real WinAnsi standard fonts.
 | phone targets | 412a49b | A phone link is `tel:` + 3–15 digits, idempotently |
 | atob-guard | f1e7d6b | Data URLs round-trip any bytes; malformed ones fail with a readable error |
 | img-src-guard | f1e7d6b, e264f5a | Only PNG/JPEG base64 data URLs reach an `<img>`, unchanged |
-| ink-point-clamp | d328c6d | A signature sample is clamped inside the pad, keeps its pressure, idempotently |
 | file-magic-bytes | f1e7d6b | A file is accepted exactly when non-empty, within the limit, and starting with the right magic bytes |
 | spa-rewrite | 04eb4e6, 246c0a6 | Deep links fall back to the app; assets and licence files never do |
 | hsts | 755d07e | Every path gets the two-year HSTS header with preload |
@@ -87,7 +86,6 @@ Rendered in jsdom through the same harnesses as the example tests.
 | Bug | Fix | Property |
 |---|---|---|
 | download-revoke | 92bfdea | No object URL is revoked before timers run; each is revoked exactly once after |
-| ink-png-guard | d328c6d | Whatever `toDataURL` returns (or throws), the signature export is null or passes `safeImageSrc` |
 | font-ready-early, font-promise-leak | 85af05c, 4b92612 | Over any interleaving of register/ensure calls and load outcomes: one FontFace per key, consistent answers, nothing used before it loads, no reload after settling |
 | multiline-flattened | 765b56d | `<br>` breaks and LF, CRLF or CR in `innerText` reach the model as `\n` |
 | link-edit-blur | 755d07e | After blur the stored href is `sanitizeUrl(typed) ?? ""` |
@@ -102,11 +100,10 @@ Rendered in jsdom through the same harnesses as the example tests.
 | group-dup-selection | 2fd4c03 | Duplicating n operations selects exactly the n clones |
 | fingerprint-stable | 2fd4c03 | Any sequence of page edits, crops, undos and redos keeps the document fingerprint |
 | concurrent-doc-mutation | 765b56d | A burst of document edits runs one engine call until the first settles |
-| sig-pointer-isolation | 35d1af5, 0d6258b | Strokes only hold samples from one pointer; a cancelled stroke is dropped |
 | error-boundary | 2fd4c03 | Any thrown value shows the recovery fallback, including `0`, `""` and `false` (counterexample found here; fixed) |
 | placeholder-discard | 974ee31 | Ending an edit removes a new box left empty or at its placeholder, and never a replacement |
 | stale-embedded-font | 24772c9 | After any catalog font pick, the overlay drops the embedded face in the same render |
-| native-img-drag | 5657f47 | No image or signature overlay, selected or not, can start a native browser drag |
+| native-img-drag | 5657f47 | No image overlay, selected or not, can start a native browser drag |
 | busy-disable (pointer) | 765b56d | The canvas is `inert` exactly when disabled, with every tool |
 | text-layer-observer | 4b92612 | Style changes outside the PDF text layer never re-run the span scan |
 | png-export-chrome | 92bfdea, 71b731a | The selection never changes what any export receives (the PNG export is gone; the rule stays) |
@@ -167,3 +164,5 @@ them:
   manual-whiteout-leak (e9a7d80), later-cover-hides-added and find-narrow-cover
   (c899419), row-grouping-first-match (e9a7d80).
 - Form fields: radio-group-merge (765b56d).
+- Signatures: ink-point-clamp and ink-png-guard (d328c6d), sig-pointer-isolation
+  (35d1af5, 0d6258b).

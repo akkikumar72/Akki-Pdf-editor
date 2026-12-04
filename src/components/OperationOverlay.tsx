@@ -1,6 +1,5 @@
 import type { DocumentFonts, EditOperation } from "../types/editor";
 import { resolveFont } from "../engine/fontResolver";
-import { SIGNATURE_FONTS } from "../editor/signatureFonts";
 import { describeLinkTarget } from "../editor/linkTarget";
 import { cssFamilyForFontKey, ensureEmbeddedFontLoaded } from "../engine/fontRegistry";
 import { NEW_TEXT_PLACEHOLDER } from "../editor/operationFactory";
@@ -243,28 +242,6 @@ function OperationOverlayComponent({
     case "image": {
       const src = safeImageSrc(operation.dataUrl);
       return <div className={className} style={style} onPointerDown={handlePointerDown}>{src ? <img src={src} alt="" draggable={false} /> : null}</div>;
-    }
-
-    case "signature": {
-      // Handwriting faces come from the signature studio's own catalog; a
-      // legacy family saved before the studio existed still resolves through
-      // the general font stack.
-      const signatureFamily =
-        SIGNATURE_FONTS.find((font) => font.label === operation.fontFamily)?.cssFamily ??
-        resolveFont(operation.fontFamily).cssFamily;
-      return (
-        <div
-          className={className}
-          style={{
-            ...style,
-            color: operation.color,
-            fontFamily: signatureFamily,
-          }}
-          onPointerDown={handlePointerDown}
-        >
-          {operation.mode === "image" ? (safeImageSrc(operation.value) ? <img src={safeImageSrc(operation.value)} alt="Signature" draggable={false} /> : null) : operation.value}
-        </div>
-      );
     }
 
     case "stamp":

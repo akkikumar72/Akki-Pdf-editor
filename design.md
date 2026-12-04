@@ -20,7 +20,6 @@ The root theme sheet is loaded after the base tokens and before component styles
 - Display and wordmark: Playfair Display, 500 to 700. Italics are reserved for short emphasis.
 - Body and controls: Geist, 400 to 700. Keep dense tool labels in sans serif.
 - Metadata and keyboard shortcuts: Geist Mono.
-- Handwriting font choices remain available inside the signature tool. They are document content, not interface typography.
 
 ## Composition and interaction
 

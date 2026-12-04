@@ -99,8 +99,6 @@ export function describeInlineInput(activeTool: EditorTool): InlineInputDescript
       ],
     };
   }
-  // The signature tool routes through the signature studio modal (see
-  // PdfCanvas/SignatureModal), not the generic inline popover.
   return null;
 }
 

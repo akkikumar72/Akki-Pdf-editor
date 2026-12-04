@@ -4,8 +4,7 @@ import { normalizeLegacyOperations } from "../editor/linkTarget";
 
 const DB_NAME = "akki-pdf-editor";
 const STORE = "sessions";
-const SIGNATURE_STORE = "signatures";
-const VERSION = 2;
+const VERSION = 3;
 
 export type SavedSession = {
   id: string;
@@ -60,7 +59,7 @@ function normalizeSession(session: SavedSession | undefined): SavedSession | und
 }
 
 /**
- * Shared connection promise: every session/signature call reuses one live
+ * Shared connection promise: every session call reuses one live
  * IndexedDB handle instead of paying an open/close round-trip per call
  * (autosave writes every ~600ms of edit inactivity, so this is a hot path).
  */
@@ -99,9 +98,9 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE)) {
         db.createObjectStore(STORE, { keyPath: "id" });
       }
-      if (!db.objectStoreNames.contains(SIGNATURE_STORE)) {
-        db.createObjectStore(SIGNATURE_STORE, { keyPath: "id" });
-      }
+      // Version 2 also kept saved signatures. The signature tool is gone, so
+      // its stored signature images are deleted rather than left behind.
+      if (db.objectStoreNames.contains("signatures")) db.deleteObjectStore("signatures");
     };
   });
   return dbPromise;
@@ -177,31 +176,4 @@ export async function deleteSession(id: string) {
 
 export async function clearSessions() {
   await write(STORE, (objectStore) => objectStore.clear());
-}
-
-/**
- * A reusable signature captured in the signature studio. Only typed styling
- * ({value, fontFamily, color}) or a data:image/(png|jpeg) payload in `value`
- * is ever persisted — no other blob shapes reach this store.
- */
-export type SavedSignature = {
-  id: string;
-  createdAt: number;
-  mode: "typed" | "image";
-  value: string;
-  color: string;
-  fontFamily?: string;
-};
-
-export async function saveSignature(signature: SavedSignature) {
-  await write(SIGNATURE_STORE, (objectStore) => objectStore.put(signature));
-}
-
-export async function listSignatures(): Promise<SavedSignature[]> {
-  const signatures = await read<SavedSignature[]>(SIGNATURE_STORE, (objectStore) => objectStore.getAll());
-  return signatures.sort((a, b) => b.createdAt - a.createdAt);
-}
-
-export async function deleteSignature(id: string) {
-  await write(SIGNATURE_STORE, (objectStore) => objectStore.delete(id));
 }

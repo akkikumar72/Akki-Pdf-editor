@@ -6,8 +6,6 @@ const DOM_TESTS = [
   "tests/caret.test.ts",
   "tests/download.test.ts",
   "tests/fontRegistry.test.ts",
-  "tests/signatureInk.test.ts",
-  "tests/signatureRaster.test.ts",
 ];
 
 // `bun run test:coverage:examples` drops the property suites and proofs:

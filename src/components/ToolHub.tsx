@@ -129,7 +129,7 @@ export function ToolHub({
                   with a <em>lighter touch.</em>
                 </h2>
                 <p>
-                  Edit a line, leave a note, add your signature.
+                  Edit a line, leave a note, add a stamp.
                   <br />
                   Your document stays yours, from first edit to export.
                 </p>
@@ -167,7 +167,7 @@ export function ToolHub({
                     Made yours.
                   </div>
                   <div className="studio-paper-scene__footer">
-                    <span>EDIT / SIGN / EXPORT</span>
+                    <span>EDIT / ANNOTATE / EXPORT</span>
                     <WorkbenchIcon name="check" />
                   </div>
                 </div>
@@ -196,10 +196,10 @@ export function ToolHub({
                 </span>
               </div>
               <div>
-                <WorkbenchIcon name="signature" />
+                <WorkbenchIcon name="check" />
                 <span>
-                  <strong>Sign & fill</strong>
-                  <small>Finish the formalities</small>
+                  <strong>Stamp & mark</strong>
+                  <small>Approve and check things off</small>
                 </span>
               </div>
               <div>

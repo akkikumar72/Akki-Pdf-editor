@@ -18,7 +18,6 @@ import type { EditOperation } from "../../src/types/editor";
 import { dataUrlToBytes } from "../../src/utils/download";
 import { MAX_IMAGE_BYTES, MAX_PDF_BYTES, validateImageFile, validatePdfFile } from "../../src/utils/fileValidation";
 import { safeImageSrc } from "../../src/utils/safeImage";
-import { clampInkPoint } from "../../src/utils/signatureInk";
 import { clearSessions, closeStorageConnection, getSession, listSessions, saveSession } from "../../src/utils/storage";
 import { sanitizeEmailToMailto, sanitizeTel, sanitizeUrl } from "../../src/utils/url";
 import { operation, operations } from "./arbitraries";
@@ -83,13 +82,15 @@ describe("undo-survives-page-ops 2fd4c03, c899419", () => {
   });
 });
 
-describe("retired-table-region e9a7d80", () => {
+describe("retired-table-region e9a7d80 (and the form-field and signature types removed on this branch)", () => {
+  const retired = ["table-region", "form-field", "signature"];
   it("restored sessions never contain a retired operation type and keep everything else in order", () => {
+    const stale = fc.tuple(operation, fc.constantFrom(...retired)).map(([op, type]) => ({ ...op, type }) as unknown as EditOperation);
     fc.assert(
-      fc.property(fc.array(fc.oneof(operation, operation.map((op) => ({ ...op, type: "table-region" }) as unknown as EditOperation))), (stored) => {
+      fc.property(fc.array(fc.oneof(operation, stale)), (stored) => {
         const restored = normalizeLegacyOperations(stored);
-        expect(restored.some((op) => (op.type as string) === "table-region")).toBe(false);
-        expect(restored.map((op) => op.id)).toEqual(stored.filter((op) => (op.type as string) !== "table-region").map((op) => op.id));
+        expect(restored.some((op) => retired.includes(op.type))).toBe(false);
+        expect(restored.map((op) => op.id)).toEqual(stored.filter((op) => !retired.includes(op.type)).map((op) => op.id));
       }),
     );
   });
@@ -220,19 +221,6 @@ describe("img-src-guard f1e7d6b, e264f5a", () => {
           expect(safe).toBe(src);
           expect(safe).toMatch(/^data:image\/(png|jpeg|jpg);base64,/i);
         }
-      }),
-    );
-  });
-});
-
-describe("ink-point-clamp d328c6d", () => {
-  it("a signature sample is clamped inside the pad, keeps its pressure, and clamping is idempotent", () => {
-    fc.assert(
-      fc.property(fc.double({ noNaN: true }), fc.double({ noNaN: true }), fc.double({ min: 0, max: 1, noNaN: true }), fc.double({ min: 1, max: 2000, noNaN: true }), fc.double({ min: 1, max: 2000, noNaN: true }), (x, y, pressure, width, height) => {
-        const clamped = clampInkPoint({ x, y, pressure }, width, height);
-        expect(clamped.x >= 0 && clamped.x <= width && clamped.y >= 0 && clamped.y <= height).toBe(true);
-        expect(clamped.pressure).toBe(pressure);
-        expect(clampInkPoint(clamped, width, height)).toEqual(clamped);
       }),
     );
   });

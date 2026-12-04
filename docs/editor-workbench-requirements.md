@@ -31,7 +31,6 @@ validated application behavior.
 | Undo and Redo        | Move backward or forward through overlay and document edits without interfering with native text-input history.                                     | Main toolbar buttons and platform keyboard shortcuts                              | Implemented                                 |
 | Add Text             | Click to place a selected placeholder and replace it with typed content. Abandoned placeholders are discarded.                                      | Font, size, weight, italic, color, alignment, link, move, duplicate, delete, Done | Implemented                                 |
 | Edit Text            | First click selects a detected source run. A second stationary click enters inline editing while preserving recoverable typography and color.       | Font, size, weight, italic, color, delete, Done                                   | Implemented with source-PDF limits          |
-| Signature            | Create typed, drawn, or uploaded signatures and reuse saved signatures.                                                                             | Type, Draw, Upload, color, font, Undo, Cancel, Done                               | Implemented                                 |
 | Redact Text          | Snap a visual redaction to intersected text runs.                                                                                                   | Fill, outline, opacity, overlay text                                              | Implemented as visual coverage              |
 | Redact Area          | Drag a free redaction rectangle.                                                                                                                    | Fill, outline, opacity, overlay text                                              | Implemented as visual coverage              |
 | Whiteout             | Drag an opaque white rectangle that covers page content without claiming secure removal.                                                            | Selection, move, resize, duplicate, delete                                        | Implemented as visual coverage              |
@@ -69,8 +68,6 @@ validated application behavior.
   glyphs may require a fallback.
 - Redaction currently covers content visually. It must never be presented as
   irreversible sanitization until exported bytes are proven unrecoverable.
-- Signature form controls are text placeholders, not cryptographic signature
-  fields.
 - Eraser thickness is fixed.
 - Callout text is edited through Properties instead of opening a rich-text
   editor immediately after placement.
@@ -80,9 +77,8 @@ validated application behavior.
 ## Planned improvements
 
 1. Build a verified secure-redaction pipeline that removes underlying content.
-2. Add a genuine PDF signature field with clear signing semantics.
-3. Add adjustable eraser thickness and direct callout rich-text entry.
-4. Consolidate shared color, opacity, border, font, alignment, note, duplicate,
+2. Add adjustable eraser thickness and direct callout rich-text entry.
+3. Consolidate shared color, opacity, border, font, alignment, note, duplicate,
    and delete controls into reusable contextual-toolbar primitives.
 5. Expand browser coverage for activation, creation, selection, cancellation,
    history, session restore, and exported results.

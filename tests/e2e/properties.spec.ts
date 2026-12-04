@@ -14,11 +14,9 @@ async function seedSession(page: Page, bytes: number[], operations: unknown[], s
   await page.evaluate(
     async ({ bytes, operations, scale }) => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open("akki-pdf-editor", 2);
+        const request = indexedDB.open("akki-pdf-editor", 3);
         request.onupgradeneeded = () => {
-          for (const store of ["sessions", "signatures"]) {
-            if (!request.result.objectStoreNames.contains(store)) request.result.createObjectStore(store, { keyPath: "id" });
-          }
+          if (!request.result.objectStoreNames.contains("sessions")) request.result.createObjectStore("sessions", { keyPath: "id" });
         };
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);

@@ -88,10 +88,10 @@ export function normalizeLegacyOperation(operation: EditOperation): EditOperatio
 
 /**
  * Operation types that no longer exist in the editor (the retired table-region
- * tool and form fields). Saved sessions written before the removal may still
+ * tool, form fields and signatures). Saved sessions written before the removal may still
  * carry them, so they are dropped on the way out of IndexedDB.
  */
-const RETIRED_OPERATION_TYPES: ReadonlySet<string> = new Set(["table-region", "form-field"]);
+const RETIRED_OPERATION_TYPES: ReadonlySet<string> = new Set(["table-region", "form-field", "signature"]);
 
 export function normalizeLegacyOperations(operations: EditOperation[]): EditOperation[] {
   return operations

@@ -518,11 +518,6 @@ describe("operation factory", () => {
     expect(neither.subline).toBeUndefined();
   });
 
-  it("no longer creates signatures through the generic factory (studio flow owns them)", () => {
-    expect(createOperationsForTool({ ...baseInput, activeTool: "signature", resolvedFields: { value: "Akki" } })).toEqual([]);
-    expect(createOperationsForTool({ ...baseInput, activeTool: "signature" })).toEqual([]);
-  });
-
   it("creates a check mark centered on the click point, not top-left anchored", () => {
     const [mark] = createOperationsForTool({ ...baseInput, activeTool: "mark-check" });
     if (mark.type !== "form-mark") throw new Error("Expected form-mark");
@@ -577,10 +572,6 @@ describe("describeInlineInput", () => {
       "dmy",
       "time-dmy",
     ]);
-  });
-
-  it("returns null for the signature tool (handled by the signature studio modal)", () => {
-    expect(describeInlineInput("signature")).toBeNull();
   });
 
   it("returns null for tools that create immediately with no text input", () => {

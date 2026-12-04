@@ -23,7 +23,6 @@ import {
   writeLink,
   writeRedaction,
   writeShape,
-  writeSignature,
   writeStamp,
   writeText,
   writeWhiteoutMask,
@@ -623,9 +622,6 @@ export class PdfEngine {
             break;
           case "image":
             await writeImage(pdf, page, operation, opacity);
-            break;
-          case "signature":
-            await writeSignature(pdf, page, operation, opacity, ctx);
             break;
           case "stamp":
             await writeStamp(page, operation, opacity, ctx);
