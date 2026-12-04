@@ -1,9 +1,6 @@
 import { PDFArray, PDFDict, PDFDocument, PDFFont, PDFName, PDFNumber, PDFRef, degrees } from "pdf-lib";
-import fontkit from "@pdf-lib/fontkit";
 import pdfWorkerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import type {
-  DocumentFontInfo,
-  DocumentFonts,
   EditOperation,
   ImportedLinkAnnotation,
   LinkTarget,
@@ -28,60 +25,14 @@ import {
   writeWhiteoutMask,
 } from "./operationWriters";
 
-type PdfFontMeta = { name?: string; bold?: boolean; italic?: boolean; data?: Uint8Array; mimetype?: string };
+type PdfFontMeta = { name?: string; bold?: boolean; italic?: boolean };
 
 type PdfCommonObjs = {
   has?: (id: string) => boolean;
   get: (
     id: string,
-  ) => { name?: unknown; bold?: unknown; italic?: unknown; data?: unknown; mimetype?: unknown } | null | undefined;
+  ) => { name?: unknown; bold?: unknown; italic?: unknown } | null | undefined;
 };
-
-type FontkitFont = {
-  familyName?: string;
-  subfamilyName?: string;
-  italicAngle?: number;
-  ["OS/2"]?: { usWeightClass?: number; usWidthClass?: number; fsSelection?: number };
-  hasGlyphForCodePoint?: (codePoint: number) => boolean;
-};
-
-function toUint8Array(value: unknown): Uint8Array | undefined {
-  if (value instanceof Uint8Array) return value;
-  if (value instanceof ArrayBuffer) return new Uint8Array(value);
-  if (Array.isArray(value)) return Uint8Array.from(value as number[]);
-  return undefined;
-}
-
-/**
- * Parse the embedded font program (extracted from pdf.js) with fontkit to read the
- * exact family, weight (OS/2.usWeightClass), italic and width-class so replacement
- * text can match the original precisely. Falls back to name-only info when the
- * program is missing or unsupported (Type3/bitmap fonts).
- */
-function buildDocumentFontInfo(
-  key: string,
-  meta: PdfFontMeta | undefined,
-  postScriptName: string | undefined,
-): DocumentFontInfo {
-  const info: DocumentFontInfo = { key, postScriptName, bytes: meta?.data, mimetype: meta?.mimetype };
-  if (meta?.data && meta.data.byteLength > 0) {
-    try {
-      const font = fontkit.create(meta.data as Buffer) as unknown as FontkitFont;
-      /* v8 ignore start -- the parseable font fixtures always expose typed name/OS-2 fields, so the `: undefined`/numeric-fsSelection fallbacks here are only hit by malformed programs that fontkit rejects (caught below) */
-      info.familyName = typeof font.familyName === "string" ? font.familyName : undefined;
-      info.subfamilyName = typeof font.subfamilyName === "string" ? font.subfamilyName : undefined;
-      const os2 = font["OS/2"];
-      info.weight = typeof os2?.usWeightClass === "number" ? os2.usWeightClass : undefined;
-      info.widthClass = typeof os2?.usWidthClass === "number" ? os2.usWidthClass : undefined;
-      const fsItalic = typeof os2?.fsSelection === "number" ? (os2.fsSelection & 0x01) !== 0 : false;
-      /* v8 ignore stop */
-      info.italic = fsItalic || (typeof font.italicAngle === "number" && font.italicAngle !== 0);
-    } catch {
-      // Unsupported/Type3/bitmap program: keep name-based info and let export fall back.
-    }
-  }
-  return info;
-}
 
 /**
  * pdf.js text items reference fonts by a subset/internal id (e.g. `g_d0_f4`) that
@@ -107,8 +58,6 @@ function readPdfFontMeta(
           name: typeof obj.name === "string" ? obj.name : undefined,
           bold: Boolean(obj.bold),
           italic: Boolean(obj.italic),
-          data: toUint8Array(obj.data),
-          mimetype: typeof obj.mimetype === "string" ? obj.mimetype : undefined,
         };
       }
     }
@@ -380,16 +329,10 @@ export class PdfEngine {
     };
   }
 
-  async extractTextAndFonts(
-    bytes: Uint8Array,
-    pageIndex?: number,
-  ): Promise<{ items: TextItem[]; fonts: DocumentFonts; links: ImportedLinkAnnotation[] }> {
+  async extractText(bytes: Uint8Array, pageIndex?: number): Promise<{ items: TextItem[]; links: ImportedLinkAnnotation[] }> {
     const pdfjs = await this.getPdfJs();
-    // fontExtraProperties exposes the embedded font program bytes (`.data`) on commonObjs,
-    // which pdf.js otherwise drops to save memory. Required to reuse the original font.
-    const pdf = await pdfjs.getDocument({ data: bytes.slice(), fontExtraProperties: true, ...PDF_JS_OPTIONS }).promise;
+    const pdf = await pdfjs.getDocument({ data: bytes.slice(), ...PDF_JS_OPTIONS }).promise;
     const items: TextItem[] = [];
-    const fonts: DocumentFonts = {};
     const links: ImportedLinkAnnotation[] = [];
 
     try {
@@ -462,16 +405,10 @@ export class PdfEngine {
           const fontMeta = readPdfFontMeta(commonObjs, subsetFontName, fontMetaCache);
           const realFontName = fontMeta?.name ? cleanPdfFontName(fontMeta.name) : undefined;
           const fontName = realFontName || subsetFontName;
-          const fontKey = subsetFontName || realFontName;
-          if (fontKey && !fonts[fontKey]) {
-            fonts[fontKey] = buildDocumentFontInfo(fontKey, fontMeta, realFontName);
-          }
-          const fontInfo = fontKey ? fonts[fontKey] : undefined;
           const styleDescriptor = [fontName, cssFontFamily].filter(Boolean).join(" ");
           const nameWeight = inferFontWeight(styleDescriptor) ?? 400;
-          // The embedded font's OS/2 weight is authoritative; the name heuristic only fills in.
-          const fontWeight = fontInfo?.weight ?? (nameWeight === 400 && fontMeta?.bold ? 700 : nameWeight);
-          const italic = Boolean(fontInfo?.italic) || inferItalic(styleDescriptor) || Boolean(fontMeta?.italic);
+          const fontWeight = nameWeight === 400 && fontMeta?.bold ? 700 : nameWeight;
+          const italic = inferItalic(styleDescriptor) || Boolean(fontMeta?.italic);
           items.push({
             str,
             pageIndex: currentPageIndex,
@@ -482,7 +419,6 @@ export class PdfEngine {
               height: typeof item.height === "number" ? item.height : fontSize,
             },
             fontName,
-            fontKey,
             cssFontFamily,
             fontSize,
             fontWeight,
@@ -494,7 +430,7 @@ export class PdfEngine {
       void pdf.destroy().catch(() => undefined);
     }
 
-    return { items: collapseSupersededPaintRuns(items), fonts, links };
+    return { items: collapseSupersededPaintRuns(items), links };
   }
 
   async getPageSizes(bytes: Uint8Array) {
@@ -511,11 +447,9 @@ export class PdfEngine {
   async savePdf(
     originalBytes: Uint8Array,
     operations: EditOperation[],
-    fonts?: DocumentFonts,
     options?: SavePdfOptions,
   ) {
     const pdf = await PDFDocument.load(originalBytes);
-    pdf.registerFontkit(fontkit);
     const pages = pdf.getPages();
 
     // Imported link annotations are re-emitted from their (possibly edited)
@@ -540,8 +474,6 @@ export class PdfEngine {
       }
     }
     const embeddedFonts = new Map<string, PDFFont>();
-    const reusedFonts = new Map<string, PDFFont | null>();
-    const fontkitByKey = new Map<string, FontkitFont | null>();
 
     const getFont = async (
       fontFamily?: string,
@@ -554,44 +486,7 @@ export class PdfEngine {
       return embeddedFonts.get(key)!;
     };
 
-    // Reuse the document's actual embedded font for a true replica, but only when it
-    // contains every glyph in the replacement string (subset fonts often don't).
-    const embeddedCovers = (key: string, text: string): boolean => {
-      const info = fonts?.[key];
-      if (!info?.bytes) return false;
-      let fk = fontkitByKey.get(key);
-      if (fk === undefined) {
-        try {
-          fk = fontkit.create(info.bytes as Buffer) as unknown as FontkitFont;
-        } catch {
-          fk = null;
-        }
-        fontkitByKey.set(key, fk);
-      }
-      if (!fk || typeof fk.hasGlyphForCodePoint !== "function") return false;
-      for (const ch of text) {
-        const cp = ch.codePointAt(0);
-        if (cp !== undefined && !fk.hasGlyphForCodePoint(cp)) return false;
-      }
-      return true;
-    };
-
-    const getReusedFont = async (key: string) => {
-      if (reusedFonts.has(key)) return reusedFonts.get(key) ?? null;
-      const info = fonts?.[key];
-      let embedded: PDFFont | null = null;
-      if (info?.bytes) {
-        try {
-          embedded = await pdf.embedFont(info.bytes, { subset: true });
-        } catch {
-          embedded = null;
-        }
-      }
-      reusedFonts.set(key, embedded);
-      return embedded;
-    };
-
-    const ctx: WriterContext = { getFont, getReusedFont, embeddedCovers };
+    const ctx: WriterContext = { getFont };
 
     for (const operation of operations) {
       const page = pages[operation.pageIndex];

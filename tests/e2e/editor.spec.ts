@@ -94,17 +94,7 @@ test("imports a PDF and adds a text overlay", async ({ page }, testInfo) => {
     .getByRole("menuitemradio", { name: "24" })
     .click();
   await expect(inlineToolbar.getByRole("button", { name: /font size 24/i })).toBeVisible();
-  const fontCombobox = inlineToolbar.getByRole("combobox", { name: /font family/i });
-  await fontCombobox.click();
-  await expect(page.getByRole("listbox")).toBeVisible();
-  await page
-    .locator(".font-select__option")
-    .filter({ hasText: /^Noto Serif$/ })
-    .hover();
-  await expect(page.locator(".operation--text")).toHaveCSS("font-family", /Noto Serif/);
-  await fontCombobox.fill("Times New Roman");
-  await expect(page.locator(".font-select__option").filter({ hasText: /^Times New Roman$/ })).toBeVisible();
-  await fontCombobox.press("Enter");
+  await inlineToolbar.getByRole("combobox", { name: /font family/i }).selectOption("Times New Roman");
   await expect(page.locator(".operation--text")).toHaveCSS("font-family", /Times New Roman|Liberation Serif/);
   await expect(inlineToolbar.getByRole("button", { name: /font size 24\b/i })).toBeVisible();
 

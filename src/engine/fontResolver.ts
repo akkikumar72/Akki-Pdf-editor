@@ -51,14 +51,6 @@ export const FONT_CHOICES: FontChoice[] = [
 /* v8 ignore next -- "Inter" is always present in FONT_CHOICES, so the FONT_CHOICES[0] fallback is unreachable */
 const DEFAULT_FONT = FONT_CHOICES.find((font) => font.label === "Inter") ?? FONT_CHOICES[0];
 
-function isGenericFontFamily(name?: string) {
-  return /^(serif|sans-serif|monospace|cursive|fantasy|system-ui)$/i.test(cleanPdfFontName(name));
-}
-
-function isPdfInternalFontName(name?: string) {
-  return /^g_d\d+_f\d+$/i.test(cleanPdfFontName(name));
-}
-
 function normalizeFontName(requested?: string) {
   return cleanPdfFontName(requested).toLowerCase().replace(/[\s_-]+/g, "");
 }
@@ -124,34 +116,6 @@ export function resolveFont(requested?: string) {
   );
 }
 
-export function buildDetectedCssFontFamily(detected?: string, fallback?: string) {
-  const choice = resolveFont([detected, fallback].filter(Boolean).join(" "));
-  const detectedName = cleanPdfFontName(detected);
-  const fallbackName = fallback ? cleanPdfFontName(fallback) : "";
-  const exactNames = [fallbackName, detectedName].filter((name) => name && !isGenericFontFamily(name));
-  const genericNames = [detectedName, fallbackName].filter((name) => name && isGenericFontFamily(name));
-  const names = [...exactNames, ...genericNames]
-    .filter(Boolean)
-    .filter((name, index, list) => list.indexOf(name) === index)
-    .map((name) => (/^(serif|sans-serif|monospace|cursive|fantasy)$/i.test(name) ? name : `"${name.replace(/"/g, "")}"`));
-  return [...names, choice.cssFamily].join(", ");
-}
-
-export function describeDetectedFont(detected?: string, cssFontFamily?: string, replacement?: string) {
-  const detectedName = cleanPdfFontName(detected);
-  const cssName = cleanPdfFontName(cssFontFamily);
-  if (detectedName && !isPdfInternalFontName(detectedName)) {
-    return `Detected ${detectedName}; exporting with ${replacement ?? resolveFont(detectedName).label}`;
-  }
-  if (cssName && !isGenericFontFamily(cssName)) {
-    return `Detected ${cssName}; exporting with ${replacement ?? resolveFont(cssName).label}`;
-  }
-  if (detectedName || cssName) {
-    return `Using embedded PDF font for editing; exporting with ${replacement ?? resolveFont(`${cssName} ${detectedName}`).label}`;
-  }
-  return describeFallback(replacement);
-}
-
 export function resolvePdfFont(fontFamily?: string, style?: { bold?: boolean; italic?: boolean; fontWeight?: number; fontStyle?: "normal" | "italic" }) {
   const choice = resolveFont(fontFamily);
   const bold = Boolean(style?.bold || (style?.fontWeight ?? 400) >= 600);
@@ -175,10 +139,4 @@ export function resolvePdfFont(fontFamily?: string, style?: { bold?: boolean; it
   if (bold) return StandardFonts.HelveticaBold;
   if (italic) return StandardFonts.HelveticaOblique;
   return StandardFonts.Helvetica;
-}
-
-export function describeFallback(requested?: string) {
-  const choice = resolveFont(requested);
-  if (!requested || requested.toLowerCase() === choice.label.toLowerCase()) return "Exact editor font";
-  return `Closest match for ${requested}: ${choice.label}`;
 }

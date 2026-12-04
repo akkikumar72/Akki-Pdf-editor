@@ -5,7 +5,7 @@ import { EditorProvider } from "./state/EditorProvider";
 import { LandingRoute } from "./routes/LandingRoute";
 
 // The landing page stays in the entry chunk; the editor (react-pdf, PDF.js,
-// pdf-lib, fontkit) loads only when its route is visited.
+// pdf-lib) loads only when its route is visited.
 const EditorRoute = lazy(() => import("./routes/EditorRoute").then((module) => ({ default: module.EditorRoute })));
 
 export function App() {

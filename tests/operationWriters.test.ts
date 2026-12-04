@@ -21,8 +21,6 @@ describe("operationWriters", () => {
     const font = { widthOfTextAtSize: vi.fn(() => 60) } as unknown as PDFFont;
     const context: WriterContext = {
       getFont: async () => font,
-      getReusedFont: async () => null,
-      embeddedCovers: () => false,
     };
 
     await writeRedaction(page, redaction("Review\tthis\b"), context);
@@ -38,8 +36,7 @@ describe("operationWriters", () => {
     const page = { drawRectangle, drawText } as unknown as PDFPage;
     const context: WriterContext = {
       getFont,
-      getReusedFont: async () => null,
-      embeddedCovers: () => false,
+
     };
 
     await writeRedaction(page, redaction("\b"), context);
@@ -55,8 +52,7 @@ describe("operationWriters", () => {
     const page = { drawRectangle, drawText: vi.fn() } as unknown as PDFPage;
     const context: WriterContext = {
       getFont,
-      getReusedFont: async () => null,
-      embeddedCovers: () => false,
+
     };
 
     await writeRedaction(page, redaction("   "), context);
@@ -71,8 +67,6 @@ describe("operationWriters", () => {
     const font = { widthOfTextAtSize: vi.fn(() => 240) } as unknown as PDFFont;
     const context: WriterContext = {
       getFont: async () => font,
-      getReusedFont: async () => null,
-      embeddedCovers: () => false,
     };
     const operation: TextOperation = {
       id: "text-1",
@@ -102,8 +96,6 @@ describe("operationWriters", () => {
     const font = { widthOfTextAtSize: vi.fn((text: string) => text.length * 6) } as unknown as PDFFont;
     const context: WriterContext = {
       getFont: async () => font,
-      getReusedFont: async () => null,
-      embeddedCovers: () => false,
     };
     const operation: TextOperation = {
       id: "text-2",
@@ -175,8 +167,6 @@ describe("operationWriters", () => {
     } as unknown as PDFPage;
     const context: WriterContext = {
       getFont: async () => ({ widthOfTextAtSize: vi.fn() }) as unknown as PDFFont,
-      getReusedFont: async () => null,
-      embeddedCovers: () => false,
     };
     const operation: AnnotationOperation = {
       id: "callout-defaults",
@@ -211,8 +201,6 @@ describe("operationWriters", () => {
     const font = { widthOfTextAtSize: vi.fn() } as unknown as PDFFont;
     const context: WriterContext = {
       getFont: async () => font,
-      getReusedFont: async () => null,
-      embeddedCovers: () => false,
     };
     const operation: AnnotationOperation = {
       id: "callout-right",
@@ -249,8 +237,6 @@ describe("operationWriters", () => {
     const font = { widthOfTextAtSize: vi.fn() } as unknown as PDFFont;
     const context: WriterContext = {
       getFont: async () => font,
-      getReusedFont: async () => null,
-      embeddedCovers: () => false,
     };
 
     await writeAnnotation(page, {
@@ -307,8 +293,6 @@ describe("operationWriters", () => {
     };
     const context: WriterContext = {
       getFont: vi.fn(),
-      getReusedFont: vi.fn(),
-      embeddedCovers: vi.fn(),
     };
 
     await writeAnnotation(page, operation, 1, context);

@@ -86,7 +86,6 @@ Rendered in jsdom through the same harnesses as the example tests.
 | Bug | Fix | Property |
 |---|---|---|
 | download-revoke | 92bfdea | No object URL is revoked before timers run; each is revoked exactly once after |
-| font-ready-early, font-promise-leak | 85af05c, 4b92612 | Over any interleaving of register/ensure calls and load outcomes: one FontFace per key, consistent answers, nothing used before it loads, no reload after settling |
 | multiline-flattened | 765b56d | `<br>` breaks and LF, CRLF or CR in `innerText` reach the model as `\n` |
 | link-edit-blur | 755d07e | After blur the stored href is `sanitizeUrl(typed) ?? ""` |
 | font-size-keystroke | 2dafdba | Typing shows exactly what was typed; only blur clamps to 6–96 |
@@ -102,7 +101,6 @@ Rendered in jsdom through the same harnesses as the example tests.
 | concurrent-doc-mutation | 765b56d | A burst of document edits runs one engine call until the first settles |
 | error-boundary | 2fd4c03 | Any thrown value shows the recovery fallback, including `0`, `""` and `false` (counterexample found here; fixed) |
 | placeholder-discard | 974ee31 | Ending an edit removes a new box left empty or at its placeholder, and never a replacement |
-| stale-embedded-font | 24772c9 | After any catalog font pick, the overlay drops the embedded face in the same render |
 | native-img-drag | 5657f47 | No image overlay, selected or not, can start a native browser drag |
 | busy-disable (pointer) | 765b56d | The canvas is `inert` exactly when disabled, with every tool |
 | text-layer-observer | 4b92612 | Style changes outside the PDF text layer never re-run the span scan |
@@ -118,12 +116,6 @@ Run by Playwright in Chromium, because jsdom has no layout.
 |---|---|---|
 | glyph-clip-css | 3f72b01 | No box between a text overlay and the page clips its glyphs, at any font size, zoom and text |
 | tools-row-z-index | e3372dd | Nothing covers the centre of any tool button, at any screen width |
-
-## Fonts — `regressions.forms.property.test.ts`
-
-| Bug | Fix | Property |
-|---|---|---|
-| embedded-glyph-guard | 0cb46cb | The document's font is reused exactly when it has a glyph for every drawn character (line breaks and tabs excluded, counterexample found here; fixed); export always succeeds |
 
 ## Engine and persistence — `regressions.engine.property.test.ts`
 
@@ -166,3 +158,5 @@ them:
 - Form fields: radio-group-merge (765b56d).
 - Signatures: ink-point-clamp and ink-png-guard (d328c6d), sig-pointer-isolation
   (35d1af5, 0d6258b).
+- Font matching: font-ready-early and font-promise-leak (85af05c, 4b92612),
+  stale-embedded-font (24772c9), embedded-glyph-guard (0cb46cb).

@@ -77,7 +77,7 @@ browser; edits are modeled as overlay operations and only written into PDF bytes
 - Page insert/delete renumber every page reference, including internal link targets
   (`src/editor/pageOperations.ts`).
 - The reducer's `commit` returns the state unchanged when nothing changed, so no undo step is empty.
-- The editor route and PDF engine (pdf-lib, fontkit, PDF.js) load lazily; keep heavy imports out of
+- The editor route and PDF engine (pdf-lib, PDF.js) load lazily; keep heavy imports out of
   `App.tsx`, `LandingRoute` and `useEditorController`'s static imports. Stylesheets stay imported from
   `main.tsx`: a route-level CSS import moves that file after `app.css` in the cascade.
 - Before merging a UI, CSS or bundling change, compare builds screen by screen with

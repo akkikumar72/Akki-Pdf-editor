@@ -9,7 +9,6 @@ import { StatusBar } from "../components/StatusBar";
 import { ToolRibbon } from "../components/ToolRibbon";
 import { createOperationsForTool } from "../editor/operationFactory";
 import { useEditor } from "../state/editorContext";
-import { TextPreviewProvider } from "../state/TextPreviewProvider";
 import type { EditorTool } from "../types/editor";
 
 export function EditorRoute() {
@@ -154,7 +153,6 @@ export function EditorRoute() {
 
   return (
     <AppShell
-      wrapStage={(stage) => <TextPreviewProvider selectedIds={editState.selectedIds}>{stage}</TextPreviewProvider>}
       header={
         <ToolRibbon
           onFit={fitPage}
@@ -261,7 +259,6 @@ export function EditorRoute() {
         activeTool={editor.activeTool}
         disabled={isBusy}
         document={document}
-        documentFonts={editor.documentFonts}
         onDraggingChange={setMovingCount}
         onNotice={editor.setStatus}
         onOperationAdd={editor.addOperation}

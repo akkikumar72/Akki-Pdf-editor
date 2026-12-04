@@ -1,12 +1,11 @@
-import type { DocumentFonts, EditOperation } from "../types/editor";
+import type { EditOperation } from "../types/editor";
 import { resolveFont } from "../engine/fontResolver";
 import { describeLinkTarget } from "../editor/linkTarget";
-import { cssFamilyForFontKey, ensureEmbeddedFontLoaded } from "../engine/fontRegistry";
 import { NEW_TEXT_PLACEHOLDER } from "../editor/operationFactory";
 import { pdfRectToViewport } from "../utils/coordinates";
 import { textBaselineTopPaddingPx } from "../utils/textMetrics";
 import { caretRangeFromClientPoint, getLastPointerDownPoint } from "../utils/caret";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef } from "react";
 import { safeImageSrc } from "../utils/safeImage";
 
 type OperationOverlayProps = {
@@ -18,7 +17,6 @@ type OperationOverlayProps = {
   dragging?: boolean;
   erasing?: boolean;
   moveModeActive?: boolean;
-  documentFonts?: DocumentFonts;
   onPointerDown: (id: string, event: React.PointerEvent<HTMLDivElement>) => void;
   onStartTextEdit?: (id: string) => void;
   onTextChange?: (id: string, text: string) => void;
@@ -49,7 +47,6 @@ function OperationOverlayComponent({
   dragging = false,
   erasing = false,
   moveModeActive = false,
-  documentFonts,
   onPointerDown,
   onStartTextEdit,
   onTextChange,
@@ -64,30 +61,6 @@ function OperationOverlayComponent({
   }
   wasEditing.current = Boolean(editing);
   const rect = pdfRectToViewport(operation.rect, pageHeight, scale);
-  const embeddedFontKey = operation.type === "text" ? operation.embeddedFontKey : undefined;
-  const embeddedFontBytes = embeddedFontKey ? documentFonts?.[embeddedFontKey]?.bytes : undefined;
-  const [embeddedFamily, setEmbeddedFamily] = useState<string | undefined>(
-    embeddedFontKey && embeddedFontBytes ? cssFamilyForFontKey(embeddedFontKey) : undefined,
-  );
-  const [embeddedReady, setEmbeddedReady] = useState(!embeddedFontKey || !embeddedFontBytes);
-
-  useEffect(() => {
-    if (!embeddedFontKey || !embeddedFontBytes) {
-      setEmbeddedFamily(undefined);
-      setEmbeddedReady(true);
-      return;
-    }
-    let cancelled = false;
-    setEmbeddedReady(false);
-    void ensureEmbeddedFontLoaded(embeddedFontKey, embeddedFontBytes).then((family) => {
-      if (cancelled) return;
-      setEmbeddedFamily(family);
-      setEmbeddedReady(true);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [embeddedFontKey, embeddedFontBytes]);
   const style = {
     left: rect.left,
     top: rect.top,
@@ -142,7 +115,6 @@ function OperationOverlayComponent({
   switch (operation.type) {
     case "text": {
       const baselinePadding = textBaselineTopPaddingPx(rect.height, operation.fontSize, scale);
-      const showText = embeddedReady;
       return (
         <div
           ref={textRef}
@@ -154,16 +126,7 @@ function OperationOverlayComponent({
           tabIndex={selected ? 0 : undefined}
           style={{
             ...style,
-            // Gate on `embeddedFontKey` (props), not just `embeddedFamily` (state).
-            // When the user picks a catalog font, the update clears `embeddedFontKey`
-            // in the same render — but `embeddedFamily` stays stale until the effect
-            // runs. Preferring the stale face would leave the overlay looking unchanged
-            // after an Inspector/toolbar font change (tooltip preview hid the bug by
-            // clearing the key in its live patch too).
-            fontFamily: [
-              embeddedFontKey && embeddedFamily ? `"${embeddedFamily}"` : null,
-              operation.cssFontFamily ?? resolveFont(operation.fontFamily).cssFamily,
-            ].filter(Boolean).join(", "),
+            fontFamily: resolveFont(operation.fontFamily).cssFamily,
             fontSize: operation.fontSize * scale,
             fontWeight: operation.fontWeight ?? (operation.bold ? 700 : 400),
             fontStyle: operation.fontStyle ?? (operation.italic ? "italic" : "normal"),
@@ -180,7 +143,7 @@ function OperationOverlayComponent({
                 ? operation.whiteoutColor ?? "#fff"
                 : "transparent",
             paddingTop: baselinePadding,
-            opacity: showText ? (operation.opacity ?? 1) : 0,
+            opacity: operation.opacity ?? 1,
           }}
           onPointerDown={handlePointerDown}
           onDoubleClick={(event) => {

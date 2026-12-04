@@ -1,9 +1,7 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFString, decodePDFRawStream } from "pdf-lib";
 import { pdfEngine, PdfEngine } from "../src/engine/pdfEngine";
-import type { DocumentFonts, EditOperation, LinkOperation } from "../src/types/editor";
+import type { EditOperation, LinkOperation } from "../src/types/editor";
 
 async function blankPdfBytes(pages = 1): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
@@ -23,24 +21,6 @@ function decodePageContentText(pdf: PDFDocument, page: ReturnType<PDFDocument["g
     .map((ref) => new TextDecoder().decode(decodePDFRawStream(pdf.context.lookup(ref) as PDFRawStream).decode()))
     .join("\n");
 }
-
-// A real, fully-parseable TTF with broad Latin coverage; used to exercise the
-// reuse-embedded-font path (embeddedCovers === true).
-const LIBERATION_SANS = new Uint8Array(
-  readFileSync("node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf"),
-);
-
-// An icon font (bundled with playwright) that fontkit parses and exposes
-// hasGlyphForCodePoint on, but which lacks ASCII letter glyphs. Used to drive the
-// embeddedCovers "missing glyph" branch while the standard fallback font can still
-// encode the (ASCII) replacement text.
-function loadGlyphLimitedFont(): Uint8Array {
-  const dir = "node_modules/playwright-core/lib/vite/traceViewer";
-  const file = readdirSync(dir).find((name) => /^codicon.*\.ttf$/i.test(name));
-  if (!file) throw new Error("codicon font fixture not found");
-  return new Uint8Array(readFileSync(join(dir, file)));
-}
-const GLYPH_LIMITED_FONT = loadGlyphLimitedFont();
 
 const PNG_DATA_URL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -180,7 +160,7 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         createdAt: 2,
       },
     ];
-    const out = await pdfEngine.savePdf(original, operations, undefined, {
+    const out = await pdfEngine.savePdf(original, operations, {
       onOperationError: (operation) => skipped.push(operation.id),
     });
     const reloaded = await PDFDocument.load(out);
@@ -201,7 +181,7 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         whiteoutColor: "#fefefe",
         sourceCoverRect: { x: 10, y: 690, width: 220, height: 40 },
       }),
-    ], undefined, { onOperationError: (operation) => skipped.push(operation.id) });
+    ], { onOperationError: (operation) => skipped.push(operation.id) });
     const reloaded = await PDFDocument.load(out);
     const content = decodePageContentText(reloaded, reloaded.getPage(0));
     expect(skipped).toEqual(["bad_text"]);
@@ -211,7 +191,7 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
   });
 
   it("does not skip a text op whose text merely contains a tab", async () => {
-    // Same drawText-cleans-tabs regression as stamps/notes/form-fields,
+    // Same drawText-cleans-tabs regression as stamps and notes,
     // applied to the writeText probe used for both encodability and the
     // center/right alignment width.
     const original = await blankPdfBytes();
@@ -229,14 +209,14 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         align: "center",
         createdAt: 1,
       },
-    ], undefined, { onOperationError: (operation) => skipped.push(operation.id) });
+    ], { onOperationError: (operation) => skipped.push(operation.id) });
     expect(skipped).toEqual([]);
   });
 
   it("continues past a failing operation when no options or callback are provided", async () => {
     const original = await blankPdfBytes();
     await expect(pdfEngine.savePdf(original, [unencodableTextOp()])).resolves.toBeInstanceOf(Uint8Array);
-    await expect(pdfEngine.savePdf(original, [unencodableTextOp()], undefined, {})).resolves.toBeInstanceOf(Uint8Array);
+    await expect(pdfEngine.savePdf(original, [unencodableTextOp()], {})).resolves.toBeInstanceOf(Uint8Array);
   });
 
   it("skips unencodable painted text atomically", async () => {
@@ -275,7 +255,7 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         createdAt: 3,
       },
     ];
-    const out = await pdfEngine.savePdf(original, operations, undefined, {
+    const out = await pdfEngine.savePdf(original, operations, {
       onOperationError: (operation) => skipped.push(operation.id),
     });
     const reloaded = await PDFDocument.load(out);
@@ -318,7 +298,7 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         createdAt: 2,
       },
     ];
-    const out = await pdfEngine.savePdf(original, operations, undefined, {
+    const out = await pdfEngine.savePdf(original, operations, {
       onOperationError: (operation) => skipped.push(operation.id),
     });
     expect(skipped).toEqual([]);
@@ -419,147 +399,6 @@ describe("PdfEngine.savePdf – text operations", () => {
     expect(content).toContain(Buffer.from("Right", "latin1").toString("hex").toUpperCase());
   });
 
-  it("reuses the embedded font when it covers every glyph", async () => {
-    const original = await blankPdfBytes();
-    const fonts: DocumentFonts = {
-      lib: { key: "lib", bytes: LIBERATION_SANS },
-    };
-    const operations: EditOperation[] = [
-      {
-        id: "t_embed",
-        type: "text",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 500 },
-        text: "Reuse me",
-        fontFamily: "Roboto",
-        embeddedFontKey: "lib",
-        fontSize: 14,
-        color: "#222222",
-        align: "left",
-        createdAt: 1,
-      },
-      // Second op with same key exercises the reusedFonts cache hit branch.
-      {
-        id: "t_embed2",
-        type: "text",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 460 },
-        text: "Reuse again",
-        fontFamily: "Roboto",
-        embeddedFontKey: "lib",
-        fontSize: 14,
-        color: "#222222",
-        align: "left",
-        createdAt: 2,
-      },
-    ];
-    await expect(pdfEngine.savePdf(original, operations, fonts)).resolves.toBeInstanceOf(Uint8Array);
-  });
-
-  it("falls back to a standard font when the embedded font lacks a glyph", async () => {
-    const original = await blankPdfBytes();
-    const fonts: DocumentFonts = {
-      icon: { key: "icon", bytes: GLYPH_LIMITED_FONT },
-    };
-    const operations: EditOperation[] = [
-      {
-        id: "t_missing_glyph",
-        type: "text",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 420 },
-        // ASCII letters are absent from the icon font -> embeddedCovers returns false
-        // on the missing-glyph branch; the standard fallback still renders the text.
-        text: "Hello",
-        fontFamily: "Helvetica",
-        embeddedFontKey: "icon",
-        fontSize: 14,
-        color: "#000000",
-        align: "left",
-        createdAt: 1,
-      },
-    ];
-    await expect(pdfEngine.savePdf(original, operations, fonts)).resolves.toBeInstanceOf(Uint8Array);
-  });
-
-  it("falls back when the embedded font bytes are unparseable (fontkit throws)", async () => {
-    const original = await blankPdfBytes();
-    const fonts: DocumentFonts = {
-      garbage: { key: "garbage", bytes: new Uint8Array([1, 2, 3, 4, 5]) },
-      empty: { key: "empty" }, // no bytes -> embeddedCovers early return false
-    };
-    const operations: EditOperation[] = [
-      {
-        id: "t_garbage",
-        type: "text",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 380 },
-        text: "Garbage font",
-        fontFamily: "Helvetica",
-        embeddedFontKey: "garbage",
-        fontSize: 14,
-        color: "#000000",
-        align: "left",
-        createdAt: 1,
-      },
-      {
-        id: "t_nobytes",
-        type: "text",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 340 },
-        text: "No bytes",
-        fontFamily: "Helvetica",
-        embeddedFontKey: "empty",
-        fontSize: 14,
-        color: "#000000",
-        align: "left",
-        createdAt: 2,
-      },
-    ];
-    await expect(pdfEngine.savePdf(original, operations, fonts)).resolves.toBeInstanceOf(Uint8Array);
-  });
-
-  it("uses getReusedFont catch branch when bytes pass coverage but fail embedFont", async () => {
-    // A TTF that fontkit parses for coverage (hasGlyphForCodePoint works) but that
-    // pdf-lib's embedFont rejects forces the getReusedFont catch -> embedded=null,
-    // then a re-use of the same key hits the reusedFonts cache returning null.
-    // We approximate by truncating the valid TTF: fontkit may still report glyphs
-    // for ASCII while pdf-lib subset embedding fails. If both succeed the result
-    // is still a valid Uint8Array, which is all we assert.
-    const original = await blankPdfBytes();
-    const truncated = LIBERATION_SANS.slice(0, Math.floor(LIBERATION_SANS.length / 2));
-    const fonts: DocumentFonts = { trunc: { key: "trunc", bytes: truncated } };
-    const operations: EditOperation[] = [
-      {
-        id: "t_trunc",
-        type: "text",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 300 },
-        text: "Trunc",
-        fontFamily: "Helvetica",
-        embeddedFontKey: "trunc",
-        fontSize: 14,
-        color: "#000000",
-        align: "left",
-        createdAt: 1,
-      },
-      // Second use of the same key: coverage passes again, getReusedFont returns the
-      // cached null (the `?? null` reuse branch), forcing the standard fallback.
-      {
-        id: "t_trunc2",
-        type: "text",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 270 },
-        text: "Trunc",
-        fontFamily: "Helvetica",
-        embeddedFontKey: "trunc",
-        fontSize: 14,
-        color: "#000000",
-        align: "left",
-        createdAt: 2,
-      },
-    ];
-    await expect(pdfEngine.savePdf(original, operations, fonts)).resolves.toBeInstanceOf(Uint8Array);
-  });
 });
 
 describe("PdfEngine.savePdf – annotations", () => {
@@ -1030,7 +869,7 @@ describe("PdfEngine.savePdf – imported link annotation suppression", () => {
 
   it("strips suppressed imported link annotations and keeps unmatched ones", async () => {
     const { bytes, ids } = await pdfWithLinkAnnotations();
-    const out = await pdfEngine.savePdf(bytes, [], undefined, { suppressLinkAnnotationIds: [ids[0]] });
+    const out = await pdfEngine.savePdf(bytes, [], { suppressLinkAnnotationIds: [ids[0]] });
     const reloaded = await PDFDocument.load(out);
     const annots = reloaded.getPage(0).node.Annots();
     expect(annots?.size()).toBe(1);
@@ -1053,7 +892,7 @@ describe("PdfEngine.savePdf – imported link annotation suppression", () => {
         createdAt: 1,
       },
     ];
-    const out = await pdfEngine.savePdf(bytes, operations, undefined, { suppressLinkAnnotationIds: ids });
+    const out = await pdfEngine.savePdf(bytes, operations, { suppressLinkAnnotationIds: ids });
     const reloaded = await PDFDocument.load(out);
     const annots = reloaded.getPage(0).node.Annots();
     // Both originals stripped, one edited copy re-emitted.
@@ -1070,7 +909,7 @@ describe("PdfEngine.savePdf – imported link annotation suppression", () => {
     const twoPageBytes = new Uint8Array(await twoPage.save({ useObjectStreams: false }));
     // "garbage" is not an object-reference id (dropped), "5R2" exercises the
     // explicit-generation form, "12345R" parses but matches nothing.
-    const out = await pdfEngine.savePdf(twoPageBytes, [], undefined, {
+    const out = await pdfEngine.savePdf(twoPageBytes, [], {
       suppressLinkAnnotationIds: ["garbage", "5R2", "12345R"],
     });
     const reloaded = await PDFDocument.load(out);

@@ -4,7 +4,6 @@ import { revisionKey } from "./pdfRevision";
 import { Copy, Crop, ImagePlus, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
-  DocumentFonts,
   EditOperation, EditOperationPatch,
   EditorTool,
   InkOperation,
@@ -29,14 +28,12 @@ import {
   describeInlineInput,
   NEW_TEXT_PLACEHOLDER,
 } from "../editor/operationFactory";
-import { registerEmbeddedFont } from "../engine/fontRegistry";
 import { TOOL_BY_ID } from "../editor/toolRegistry";
 import { duplicateOperation as cloneOperation, translateOperation } from "../editor/selectionModel";
 import { CanvasHintBanner } from "./CanvasHintBanner";
 import { InlineInputPopover, type PendingInputRequest } from "./InlineInputPopover";
 import { LinkPropertiesDialog, type LinkDialogRequest } from "./LinkPropertiesDialog";
 import { createLinkOperation } from "../editor/linkTarget";
-import { useTextPreview, useTextPreviewDispatch } from "../state/textPreviewContext";
 import { pdfPointToViewport, pdfRectToViewport, viewportPointToPdf, viewportRectToPdf } from "../utils/coordinates";
 import { sampleTextBackgroundColor, sampleTextColor, sampleTextFontWeight } from "../utils/canvasTextStyleSampling";
 import { readFileAsDataUrl } from "../utils/download";
@@ -62,7 +59,6 @@ type PdfCanvasProps = {
   /** Prevents canvas/context actions while document bytes are being replaced. */
   disabled?: boolean;
   document: LoadedPdf;
-  documentFonts?: DocumentFonts;
   operations: EditOperation[];
   pageIndex: number;
   pageSize?: { width: number; height: number };
@@ -186,7 +182,6 @@ export function PdfCanvas({
   activeTool,
   disabled = false,
   document,
-  documentFonts,
   operations,
   pageIndex,
   pageSize,
@@ -209,8 +204,6 @@ export function PdfCanvas({
   propertiesOpen = false,
   onPropertiesOpen,
 }: PdfCanvasProps) {
-  const textPreview = useTextPreview();
-  const previewTextOperation = useTextPreviewDispatch();
   const imageInputRef = useRef<HTMLInputElement>(null);
   const pendingImagePoint = useRef<PdfPoint | null>(null);
   const [pendingImage, setPendingImage] = useState<{
@@ -455,11 +448,6 @@ export function PdfCanvas({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [disabled, selectedIds, editingTextId, onOperationsRemove]);
 
-  useEffect(() => {
-    if (!documentFonts) return;
-    for (const info of Object.values(documentFonts)) registerEmbeddedFont(info.key, info.bytes);
-  }, [documentFonts]);
-
   const finalizeCreatedOperations = (nextOperations: EditOperation[]) => {
     for (const operation of nextOperations) onOperationAdd(operation);
     const createdText = nextOperations.find(
@@ -601,11 +589,6 @@ export function PdfCanvas({
         : undefined,
       onCancel: () => setPendingLink(null),
     });
-  };
-
-  const previewOperation = (operation: EditOperation): EditOperation => {
-    if (operation.type !== "text" || textPreview?.id !== operation.id) return operation;
-    return { ...operation, ...textPreview.patch };
   };
 
   const onImageToolClick = (point: { x: number; y: number }) => {
@@ -973,7 +956,6 @@ export function PdfCanvas({
           setMoveModeOperationId((current) =>
             current === selectedOperation.id ? undefined : selectedOperation.id),
         onProperties: onPropertiesOpen,
-        onTextPreview: previewTextOperation,
         onUpdate: onOperationUpdate,
       }
     : undefined;
@@ -1239,9 +1221,8 @@ export function PdfCanvas({
             {operations.map((operation) => (
               <OperationOverlay
                 key={operation.id}
-                operation={previewOperation(gestureOverride(operation))}
+                operation={gestureOverride(operation)}
                 editing={editingTextId === operation.id}
-                documentFonts={documentFonts}
                 pageHeight={pageHeight}
                 scale={scale}
                 selected={selectedIds.includes(operation.id)}

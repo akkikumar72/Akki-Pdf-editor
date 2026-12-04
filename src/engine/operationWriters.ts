@@ -87,8 +87,6 @@ export type FontLookup = (
  */
 export type WriterContext = {
   getFont: FontLookup;
-  getReusedFont: (key: string) => Promise<PDFFont | null>;
-  embeddedCovers: (key: string, text: string) => boolean;
 };
 
 export function writeWhiteoutMask(page: PDFPage, rect: PdfRect, color: string, opacity: number) {
@@ -166,20 +164,12 @@ export async function writeText(page: PDFPage, operation: TextOperation, opacity
   // line break starts a new line one font size lower, aligned on its own.
   const lines = operation.text.split(/\r\n|[\n\f\r]/);
   const drawnLines = lines.map(cleanForPdfEncoding);
-  let font: PDFFont | null = null;
-  // Only the characters actually drawn need glyphs: line breaks never reach
-  // the font, and tabs are drawn as spaces.
-  if (operation.embeddedFontKey && ctx.embeddedCovers(operation.embeddedFontKey, drawnLines.join(""))) {
-    font = await ctx.getReusedFont(operation.embeddedFontKey);
-  }
-  if (!font) {
-    font = await ctx.getFont(operation.fontFamily, {
-      bold: operation.bold,
-      italic: operation.italic,
-      fontWeight: operation.fontWeight,
-      fontStyle: operation.fontStyle,
-    });
-  }
+  const font = await ctx.getFont(operation.fontFamily, {
+    bold: operation.bold,
+    italic: operation.italic,
+    fontWeight: operation.fontWeight,
+    fontStyle: operation.fontStyle,
+  });
 
   const rect = operation.rect;
   // Every line is measured (the encodability probe) before any is drawn, so

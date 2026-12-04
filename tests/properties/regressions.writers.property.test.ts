@@ -45,8 +45,6 @@ async function recordingPage() {
       if (!fonts.has(key)) fonts.set(key, await pdf.embedFont(key));
       return fonts.get(key)!;
     },
-    getReusedFont: async () => null,
-    embeddedCovers: () => false,
   };
   return { pdf, page: page as PDFPage, calls, ctx };
 }
@@ -94,7 +92,7 @@ describe("per-op-isolation e9a7d80", () => {
           textOp({ id: `op${index}`, text: poison ? bad : good || "x" }),
         );
         const skipped: string[] = [];
-        const out = await pdfEngine.savePdf(bytes, operations, undefined, {
+        const out = await pdfEngine.savePdf(bytes, operations, {
           onOperationError: (operation) => skipped.push(operation.id),
         });
         expect(skipped).toEqual(operations.filter((_, index) => specs[index][0]).map((operation) => operation.id));

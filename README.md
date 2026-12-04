@@ -10,16 +10,15 @@ Local-first PDF editor workbench with an import, edit, apply, and export flow. F
 - Render pages with PDF.js and keep page thumbnails, zoom, rotation, and page controls in one workbench.
 - Add overlay edits: text, whiteout, links, images, stamps, annotations, and shapes.
 - Click existing PDF text in Select mode to create a replacement overlay with closest-match font styling.
-- Inline floating toolbar for selected objects, including searchable font family picker with keyboard support.
+- Inline floating toolbar for selected objects, including a font family picker.
 - Export the edited PDF locally.
 
 ## Tech Stack
 
 - React + Vite + TypeScript
 - PDF rendering: `react-pdf` / PDF.js
-- PDF writing: `pdf-lib` + `@pdf-lib/fontkit`
+- PDF writing: `pdf-lib`
 - UI icons: `lucide-react`
-- Font picker: `react-select`
 - Tests: Vitest + Playwright
 - Lint/format: ESLint + Prettier
 
@@ -72,7 +71,7 @@ systems should set `VITE_SOURCE_COMMIT_SHA` to the exact 7-to-40-character Git c
 
 ## Notes
 
-V1 uses professional overlay replacement instead of fragile direct rewriting of arbitrary PDF text streams. When an original embedded font cannot be reused, the app resolves the closest available family and exports with that replacement.
+V1 uses professional overlay replacement instead of fragile direct rewriting of arbitrary PDF text streams. Replacement text uses the closest standard font family (Helvetica, Times or Courier, with bold and italic from the original font name) and exports with it.
 
 ## License
 

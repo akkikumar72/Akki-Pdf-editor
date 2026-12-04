@@ -1,10 +1,9 @@
-import { act, fireEvent, render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OperationOverlay } from "../src/components/OperationOverlay";
 import { NEW_TEXT_PLACEHOLDER } from "../src/editor/operationFactory";
 import type {
   AnnotationOperation,
-  DocumentFonts,
   EditOperation,
   FormMarkOperation,
   ImageOperation,
@@ -16,18 +15,6 @@ import type {
   TextOperation,
   WhiteoutOperation,
 } from "../src/types/editor";
-
-// ---- mock the embedded font registry so we control the async resolution ----
-let ensureResolver: ((family: string | undefined) => void) | null = null;
-vi.mock("../src/engine/fontRegistry", () => ({
-  cssFamilyForFontKey: (key: string) => `akkiembed-${key}`,
-  ensureEmbeddedFontLoaded: vi.fn(
-    () =>
-      new Promise<string | undefined>((resolve) => {
-        ensureResolver = resolve;
-      }),
-  ),
-}));
 
 // ---- mock caret utils so we can drive every branch of the focus effect ----
 let lastPoint: { x: number; y: number } | null = null;
@@ -94,7 +81,6 @@ function renderOverlay(operation: EditOperation, props: Partial<React.ComponentP
       dragging={props.dragging}
       erasing={props.erasing}
       moveModeActive={props.moveModeActive}
-      documentFonts={props.documentFonts}
       onPointerDown={onPointerDown}
       onStartTextEdit={onStartTextEdit}
       onTextChange={onTextChange}
@@ -106,7 +92,6 @@ function renderOverlay(operation: EditOperation, props: Partial<React.ComponentP
 
 beforeEach(() => {
   vi.clearAllMocks();
-  ensureResolver = null;
   lastPoint = null;
   caretRangeMode = "null";
   caretOutsideNode = null;
@@ -133,14 +118,14 @@ describe("OperationOverlay - text", () => {
     expect(el.className).not.toContain("is-editing");
   });
 
-  it("applies bold/italic/letterSpacing/whiteout and explicit cssFontFamily", () => {
+  it("applies bold/italic/letterSpacing/whiteout and the catalog font's CSS family", () => {
     const { container } = renderOverlay(
       baseText({
         bold: true,
         italic: true,
         letterSpacing: 2,
         whiteout: true,
-        cssFontFamily: '"Custom Family"',
+        fontFamily: "Courier",
       }),
     );
     const el = container.querySelector(".operation--text") as HTMLDivElement;
@@ -149,7 +134,7 @@ describe("OperationOverlay - text", () => {
     expect(el.style.letterSpacing).toBe(`${2 * SCALE}px`);
     // whiteout with default color
     expect(el.style.background).toBe("rgb(255, 255, 255)");
-    expect(el.style.fontFamily).toContain("Custom Family");
+    expect(el.style.fontFamily).toContain("Courier New");
   });
 
   it("honours explicit fontWeight/fontStyle and whiteoutColor", () => {
@@ -368,74 +353,6 @@ describe("OperationOverlay - text", () => {
       const { container } = renderOverlay(baseText(), { editing: true });
       expect(container.querySelector(".operation--text")).toBeTruthy();
       spy.mockRestore();
-    });
-  });
-
-  describe("embedded font handling", () => {
-    it("loads an embedded font and reveals text once ready", async () => {
-      const fonts: DocumentFonts = {
-        "font-a": { key: "font-a", bytes: new Uint8Array([1, 2, 3]) },
-      };
-      const { container } = renderOverlay(baseText({ embeddedFontKey: "font-a" }), { documentFonts: fonts });
-      const el = container.querySelector(".operation--text") as HTMLDivElement;
-      // before ready, opacity is 0
-      expect(el.style.opacity).toBe("0");
-      await act(async () => {
-        ensureResolver?.("akkiembed-font-a");
-        await Promise.resolve();
-      });
-      const after = container.querySelector(".operation--text") as HTMLDivElement;
-      expect(after.style.fontFamily).toContain("akkiembed-font-a");
-      expect(after.style.opacity).toBe("1");
-    });
-
-    it("treats text as ready when embeddedFontKey has no matching bytes", () => {
-      const { container } = renderOverlay(baseText({ embeddedFontKey: "missing" }), { documentFonts: {} });
-      const el = container.querySelector(".operation--text") as HTMLDivElement;
-      expect(el.style.opacity).toBe("1");
-    });
-
-    it("clears embedded family when the key changes to none", async () => {
-      const fonts: DocumentFonts = { "font-a": { key: "font-a", bytes: new Uint8Array([9]) } };
-      const op = baseText({ embeddedFontKey: "font-a" });
-      const { rerender, container } = render(
-        <OperationOverlay
-          operation={op}
-          pageHeight={PAGE_HEIGHT}
-          scale={SCALE}
-          selected={false}
-          documentFonts={fonts}
-          onPointerDown={noop}
-        />,
-      );
-      await act(async () => {
-        ensureResolver?.("akkiembed-font-a");
-        await Promise.resolve();
-      });
-      rerender(
-        <OperationOverlay
-          operation={baseText({ embeddedFontKey: undefined })}
-          pageHeight={PAGE_HEIGHT}
-          scale={SCALE}
-          selected={false}
-          documentFonts={fonts}
-          onPointerDown={noop}
-        />,
-      );
-      const el = container.querySelector(".operation--text") as HTMLDivElement;
-      expect(el.style.opacity).toBe("1");
-    });
-
-    it("cancels a pending font load on unmount without applying", async () => {
-      const fonts: DocumentFonts = { "font-b": { key: "font-b", bytes: new Uint8Array([5]) } };
-      const { unmount } = renderOverlay(baseText({ embeddedFontKey: "font-b" }), { documentFonts: fonts });
-      unmount();
-      await act(async () => {
-        ensureResolver?.("akkiembed-font-b");
-        await Promise.resolve();
-      });
-      // no assertion needed; cancelled branch executed without error
-      expect(true).toBe(true);
     });
   });
 });

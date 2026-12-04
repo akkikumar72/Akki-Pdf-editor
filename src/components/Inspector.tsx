@@ -21,30 +21,9 @@ import type {
   RedactionOperation,
   TextAlign,
   TextItem,
-  TextOperation,
 } from "../types/editor";
-import { describeDetectedFont, describeFallback } from "../engine/fontResolver";
-import { useTextPreview, useTextPreviewDispatch } from "../state/textPreviewContext";
 import { sanitizeEmailToMailto, sanitizeTel, sanitizeUrl } from "../utils/url";
 import { FontFamilySelect } from "./FontFamilySelect";
-
-/** Helper copy under Font — follows live preview when browsing the picker. */
-function TextFontHelper({ operation }: { operation: TextOperation }) {
-  const textPreview = useTextPreview();
-  const fontSource = textPreview?.id === operation.id ? { ...operation, ...textPreview.patch } : operation;
-  if (fontSource.embeddedFontKey) {
-    return (
-      <>
-        Matched the original embedded font
-        {fontSource.detectedFontName ? ` (${fontSource.detectedFontName})` : ""}
-      </>
-    );
-  }
-  if (fontSource.detectedFontName || fontSource.cssFontFamily) {
-    return <>{describeDetectedFont(fontSource.detectedFontName, fontSource.cssFontFamily, fontSource.fontFamily)}</>;
-  }
-  return <>{describeFallback(fontSource.fontFamily)}</>;
-}
 
 type OperationUpdater = (patch: EditOperationPatch) => void;
 
@@ -228,7 +207,6 @@ function InspectorComponent({
   onRemoveSelected,
   onUpdate,
 }: InspectorProps) {
-  const previewTextOperation = useTextPreviewDispatch();
   const update = (patch: EditOperationPatch) => {
     /* v8 ignore next -- every `update` caller renders only inside the `operation`-present block, so the guard's false branch is unreachable */
     if (operation) onUpdate(operation.id, patch);
@@ -293,14 +271,9 @@ function InspectorComponent({
                   aria-label="Font"
                   className="inspector-font-select"
                   value={operation.fontFamily}
-                  variant="inspector"
-                  onCommit={(patch) => update(patch)}
-                  onPreview={(patch) => previewTextOperation(operation.id, patch)}
+                  onChange={(fontFamily) => update({ fontFamily })}
                 />
               </label>
-              <p className="helper-text">
-                <TextFontHelper operation={operation} />
-              </p>
               <div className="field-grid">
                 <label>
                   Size

@@ -31,17 +31,6 @@ vi.mock("react-pdf", () => {
   return { Document, Page, pdfjs: { GlobalWorkerOptions: {} } };
 });
 vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => ({ default: "worker.js" }));
-vi.mock("../../src/state/textPreviewContext", () => ({
-  useTextPreview: () => null,
-  useTextPreviewDispatch: () => () => undefined,
-}));
-// PdfCanvas and OperationOverlay get a light registry; the registry's own
-// property loads the real module with vi.importActual.
-vi.mock("../../src/engine/fontRegistry", () => ({
-  registerEmbeddedFont: vi.fn(),
-  cssFamilyForFontKey: (key: string) => `akkiembed-${key}`,
-  ensureEmbeddedFontLoaded: vi.fn(async () => undefined),
-}));
 vi.mock("../../src/utils/caret", () => ({
   getLastPointerDownPoint: () => null,
   caretRangeFromClientPoint: () => null,
@@ -63,7 +52,7 @@ vi.mock("../../src/engine/pdfEngine", () => ({
     loadDocument: vi.fn(),
     createBlankDocument: vi.fn(),
     getPageSizes: vi.fn(),
-    extractTextAndFonts: vi.fn(),
+    extractText: vi.fn(),
     insertBlankPage: vi.fn(),
     deletePage: vi.fn(),
     rotatePage: vi.fn(),
@@ -78,7 +67,6 @@ vi.mock("../../src/utils/fileValidation", async (importOriginal) => {
 });
 
 import { ErrorBoundary } from "../../src/components/ErrorBoundary";
-import { fontFamilyPatch } from "../../src/components/fontFamilyPatch";
 import { Inspector } from "../../src/components/Inspector";
 import { OperationOverlay } from "../../src/components/OperationOverlay";
 import { PdfCanvas } from "../../src/components/PdfCanvas";
@@ -142,110 +130,6 @@ describe("download-revoke 92bfdea", () => {
         },
       ),
       { numRuns: 50 },
-    );
-  });
-});
-
-describe("font-ready-early 85af05c, font-promise-leak 4b92612", () => {
-  type Step = { kind: "register" | "ensure" | "settle"; key: number };
-  const step: fc.Arbitrary<Step> = record({
-    kind: fc.constantFrom("register" as const, "ensure" as const, "ensure" as const, "settle" as const),
-    key: fc.nat(2),
-  });
-  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-  let run = 0;
-
-  it("one FontFace per key, one answer per key, nothing added to document.fonts before it loaded", async () => {
-    const registry = await vi.importActual<typeof import("../../src/engine/fontRegistry")>("../../src/engine/fontRegistry");
-    const bytes = new Uint8Array([1, 2, 3, 4]);
-    await fc.assert(
-      fc.asyncProperty(fc.array(fc.boolean(), { minLength: 3, maxLength: 3 }), fc.array(step, { minLength: 1, maxLength: 16 }), async (loads, steps) => {
-        run += 1;
-        const keys = [0, 1, 2].map((index) => `property-${run}-${index}`);
-        const families = keys.map((key) => registry.cssFamilyForFontKey(key));
-        const constructed: string[] = [];
-        const pending = new Map<string, { settle: () => void }>();
-        const settled = new Set<number>();
-        const loadedFaces = new Set<unknown>();
-        const added: unknown[] = [];
-        const violations: string[] = [];
-        class FakeFontFace {
-          constructor(public family: string, public source: unknown) {
-            constructed.push(family);
-          }
-          load() {
-            return new Promise<FakeFontFace>((resolve, reject) => {
-              const index = families.indexOf(this.family);
-              pending.set(this.family, {
-                settle: () => {
-                  if (loads[index]) {
-                    loadedFaces.add(this);
-                    resolve(this);
-                  } else {
-                    reject(new Error("bad font"));
-                  }
-                },
-              });
-            });
-          }
-        }
-        (globalThis as Record<string, unknown>).FontFace = FakeFontFace;
-        Object.defineProperty(document, "fonts", {
-          configurable: true,
-          value: {
-            add: (face: unknown) => {
-              if (!loadedFaces.has(face)) violations.push("added before load resolved");
-              added.push(face);
-            },
-          },
-        });
-        const settle = async (index: number) => {
-          const load = pending.get(families[index]);
-          if (!load || settled.has(index)) return;
-          settled.add(index);
-          load.settle();
-          await flush();
-        };
-        try {
-          const ensured: Array<Promise<{ index: number; value: string | undefined; settledFirst: boolean }>> = [];
-          for (const { kind, key } of steps) {
-            if (kind === "settle") {
-              await settle(key);
-            } else if (kind === "register") {
-              const value = registry.registerEmbeddedFont(keys[key], bytes);
-              expect(value).toBe(!loads[key] && settled.has(key) ? undefined : families[key]);
-            } else {
-              ensured.push(
-                registry.ensureEmbeddedFontLoaded(keys[key], bytes).then((value) => ({ index: key, value, settledFirst: settled.has(key) })),
-              );
-            }
-          }
-          for (const index of [0, 1, 2]) await settle(index);
-          for (const { index, value, settledFirst } of await Promise.all(ensured)) {
-            expect(value).toBe(loads[index] ? families[index] : undefined);
-            expect(settledFirst).toBe(true);
-          }
-          for (const family of families) expect(constructed.filter((name) => name === family).length).toBeLessThanOrEqual(1);
-          expect(violations).toEqual([]);
-          expect(new Set(added).size).toBe(added.length);
-          expect(added.map((face) => (face as FakeFontFace).family).sort()).toEqual(
-            families.filter((family, index) => loads[index] && constructed.includes(family)).sort(),
-          );
-
-          // Once settled, every key answers from the cache and nothing loads again.
-          const before = constructed.length;
-          for (const index of [0, 1, 2]) {
-            if (!constructed.includes(families[index])) continue;
-            expect(registry.registerEmbeddedFont(keys[index], bytes)).toBe(loads[index] ? families[index] : undefined);
-            await expect(registry.ensureEmbeddedFontLoaded(keys[index], bytes)).resolves.toBe(loads[index] ? families[index] : undefined);
-          }
-          expect(constructed.length).toBe(before);
-        } finally {
-          delete (globalThis as Record<string, unknown>).FontFace;
-          Reflect.deleteProperty(document, "fonts");
-        }
-      }),
-      { numRuns: 80 },
     );
   });
 });
@@ -462,7 +346,6 @@ function renderCanvas(overrides: Partial<CanvasProps> = {}) {
   const props: CanvasProps = {
     activeTool: "select",
     document: DOC,
-    documentFonts: undefined,
     operations: [],
     pageIndex: 0,
     pageSize: PAGE,
@@ -648,36 +531,6 @@ describe("placeholder-discard 974ee31", () => {
   });
 });
 
-describe("stale-embedded-font 24772c9 (0e43fcc)", () => {
-  beforeEach(installStageStubs);
-
-  it("after a catalog font is picked, the overlay never keeps the document's embedded face", () => {
-    fc.assert(
-      fc.property(fc.constantFrom("Helvetica", "Times-Roman", "Courier", "Inter", "Georgia"), fc.stringMatching(/^[A-Za-z0-9_]{1,8}$/), (family, key) => {
-        const embedded: TextOperation = {
-          id: "text-2", type: "text", pageIndex: 0, rect: { x: 50, y: 600, width: 160, height: 18 }, createdAt: 1,
-          text: "Total", fontFamily: "Inter", fontSize: 14, color: "#111111", align: "left",
-          embeddedFontKey: key, cssFontFamily: `"Embedded ${key}"`, detectedFontName: `${key}-Bold`,
-        };
-        const patch = fontFamilyPatch(family);
-        const picked = { ...embedded, ...patch } as TextOperation;
-        expect(picked.fontFamily).toBe(family);
-        expect([picked.embeddedFontKey, picked.cssFontFamily, picked.detectedFontName]).toEqual([undefined, undefined, undefined]);
-        const documentFonts = { [key]: { key, bytes: new Uint8Array([1, 2, 3]) } };
-        const { view, props } = renderCanvas({ operations: [embedded], documentFonts });
-        const renderedFamily = () => (view.container.querySelector(".operation--text") as HTMLElement).style.fontFamily;
-        // Not vacuous: before the pick the overlay does use the embedded face.
-        expect(renderedFamily()).toMatch(/akkiembed-/);
-        // Same render as the pick, before any effect has cleared the cached face.
-        view.rerender(<PdfCanvas {...props} operations={[picked]} documentFonts={documentFonts} />);
-        expect(renderedFamily()).not.toMatch(/akkiembed-/);
-        view.unmount();
-      }),
-      { numRuns: 25 },
-    );
-  });
-});
-
 describe("group-drag-clamp 765b56d", () => {
   beforeEach(installStageStubs);
 
@@ -807,7 +660,7 @@ type Controller = ReturnType<typeof useEditorController>;
 
 function primeEngine(fingerprint?: string) {
   engine.getPageSizes.mockResolvedValue(sizes);
-  engine.extractTextAndFonts.mockResolvedValue({ items: [], fonts: {}, links: [] });
+  engine.extractText.mockResolvedValue({ items: [], links: [] });
   engine.loadDocument.mockResolvedValue({ name: "doc.pdf", bytes: new Uint8Array([1, 2, 3]), pageCount: 1, fingerprint });
   engine.insertBlankPage.mockResolvedValue(new Uint8Array([9]));
   engine.deletePage.mockResolvedValue(new Uint8Array([9]));

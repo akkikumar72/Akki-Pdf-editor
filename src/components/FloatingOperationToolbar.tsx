@@ -12,7 +12,6 @@ type FloatingOperationToolbarProps = {
   onLink: (operation: EditOperation) => void;
   onMoveToggle: () => void;
   onProperties: () => void;
-  onTextPreview: (id: string, patch?: Partial<TextOperation>) => void;
   onUpdate: (id: string, patch: EditOperationPatch) => void;
 };
 
@@ -32,7 +31,6 @@ export function FloatingOperationToolbar({
   onLink,
   onMoveToggle,
   onProperties,
-  onTextPreview,
   onUpdate,
 }: FloatingOperationToolbarProps) {
   const [openMenu, setOpenMenu] = useState<OpenMenu>();
@@ -81,7 +79,6 @@ export function FloatingOperationToolbar({
                 {
                   bold: !operation.bold,
                   fontWeight: operation.bold ? 400 : 700,
-                  embeddedFontKey: undefined,
                 },
                 onUpdate,
               )}
@@ -100,7 +97,6 @@ export function FloatingOperationToolbar({
                 {
                   italic: !operation.italic,
                   fontStyle: operation.italic ? "normal" : "italic",
-                  embeddedFontKey: undefined,
                 },
                 onUpdate,
               )}
@@ -149,14 +145,11 @@ export function FloatingOperationToolbar({
               </div>
             ) : null}
           </div>
-          <div className="floating-toolbar__menu floating-toolbar__font-select">
+          <div className="floating-toolbar__menu floating-toolbar__font-select" onFocus={() => setOpenMenu(undefined)}>
             <FontFamilySelect
               className="floating-toolbar__font-control"
               value={operation.fontFamily}
-              variant="toolbar"
-              onCommit={(patch) => updateTextStyle(operation, patch, onUpdate)}
-              onMenuOpen={() => setOpenMenu(undefined)}
-              onPreview={(patch) => onTextPreview(operation.id, patch)}
+              onChange={(fontFamily) => updateTextStyle(operation, { fontFamily }, onUpdate)}
             />
           </div>
           <label className="floating-toolbar__color" title="Text color">

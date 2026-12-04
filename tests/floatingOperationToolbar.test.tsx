@@ -3,11 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FloatingOperationToolbar } from "../src/components/FloatingOperationToolbar";
 import type { EditOperation, TextOperation } from "../src/types/editor";
 
-vi.mock("react-select", async () => {
-  const { reactSelectStub } = await import("./helpers/reactSelectStub");
-  return reactSelectStub();
-});
-
 function baseText(overrides: Partial<TextOperation> = {}): TextOperation {
   return {
     id: "t1",
@@ -31,7 +26,6 @@ function renderToolbar(operation: EditOperation, props: Partial<React.ComponentP
   const onLink = vi.fn();
   const onMoveToggle = vi.fn();
   const onProperties = vi.fn();
-  const onTextPreview = vi.fn();
   const onUpdate = vi.fn();
   const utils = render(
     <FloatingOperationToolbar
@@ -43,11 +37,10 @@ function renderToolbar(operation: EditOperation, props: Partial<React.ComponentP
       onLink={onLink}
       onMoveToggle={onMoveToggle}
       onProperties={props.onProperties ?? onProperties}
-      onTextPreview={onTextPreview}
       onUpdate={onUpdate}
     />,
   );
-  return { ...utils, onDelete, onDuplicate, onDone, onLink, onMoveToggle, onProperties, onTextPreview, onUpdate };
+  return { ...utils, onDelete, onDuplicate, onDone, onLink, onMoveToggle, onProperties, onUpdate };
 }
 
 beforeEach(() => {
@@ -61,7 +54,7 @@ describe("FloatingOperationToolbar", () => {
     expect(screen.getByLabelText("Bold")).toBeInTheDocument();
     expect(screen.getByLabelText("Italic")).toBeInTheDocument();
     expect(screen.getByLabelText("Text color")).toBeInTheDocument();
-    expect(screen.getByTestId("font-select")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Font family" })).toBeInTheDocument();
   });
 
   it("renders a stable contextual text toolbar with an explicit Done action", () => {
@@ -109,7 +102,7 @@ describe("FloatingOperationToolbar", () => {
     const handledEscape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
     handledEscape.preventDefault();
 
-    fireEvent(screen.getByTestId("font-select"), handledEscape);
+    fireEvent(screen.getByRole("combobox", { name: "Font family" }), handledEscape);
 
     expect(onDone).not.toHaveBeenCalled();
   });
@@ -140,7 +133,7 @@ describe("FloatingOperationToolbar", () => {
   it("toggles bold on and off with the right patch", () => {
     const { onUpdate, rerender } = renderToolbar(baseText({ bold: false }));
     fireEvent.click(screen.getByLabelText("Bold"));
-    expect(onUpdate).toHaveBeenCalledWith("t1", { bold: true, fontWeight: 700, embeddedFontKey: undefined });
+    expect(onUpdate).toHaveBeenCalledWith("t1", { bold: true, fontWeight: 700 });
     rerender(
       <FloatingOperationToolbar
         operation={baseText({ bold: true })}
@@ -150,24 +143,23 @@ describe("FloatingOperationToolbar", () => {
         onLink={vi.fn()}
         onMoveToggle={vi.fn()}
         onProperties={vi.fn()}
-        onTextPreview={vi.fn()}
         onUpdate={onUpdate}
       />,
     );
     fireEvent.click(screen.getByLabelText("Bold"));
-    expect(onUpdate).toHaveBeenLastCalledWith("t1", { bold: false, fontWeight: 400, embeddedFontKey: undefined });
+    expect(onUpdate).toHaveBeenLastCalledWith("t1", { bold: false, fontWeight: 400 });
   });
 
   it("toggles italic on and off with the right patch", () => {
     const { onUpdate } = renderToolbar(baseText({ italic: true }));
     fireEvent.click(screen.getByLabelText("Italic"));
-    expect(onUpdate).toHaveBeenCalledWith("t1", { italic: false, fontStyle: "normal", embeddedFontKey: undefined });
+    expect(onUpdate).toHaveBeenCalledWith("t1", { italic: false, fontStyle: "normal" });
   });
 
   it("toggles italic from off to on", () => {
     const { onUpdate } = renderToolbar(baseText({ italic: false }));
     fireEvent.click(screen.getByLabelText("Italic"));
-    expect(onUpdate).toHaveBeenCalledWith("t1", { italic: true, fontStyle: "italic", embeddedFontKey: undefined });
+    expect(onUpdate).toHaveBeenCalledWith("t1", { italic: true, fontStyle: "italic" });
   });
 
   it("opens and closes the font-size menu and picks a size", () => {
@@ -216,96 +208,14 @@ describe("FloatingOperationToolbar", () => {
     expect(screen.getByLabelText("Font size 16")).toBeInTheDocument();
   });
 
-  describe("font select callbacks", () => {
-    it("renders value + menu labels and exercises filter/getOption helpers", () => {
-      renderToolbar(baseText());
-      expect(screen.getByTestId("value-label").textContent).toContain("Aa");
-      // first font option is "Amiri" with displayAlias "Arabic"
-      expect(screen.getByTestId("menu-label").textContent).toContain("Amiri");
-      expect(screen.getByTestId("option-label").textContent).toBe("Amiri");
-      expect(screen.getByTestId("option-value").textContent).toBe("Amiri");
-      // "Amiri" vs "inter" -> score 0 -> filtered out
-      expect(screen.getByTestId("filter-pass").textContent).toBe("false");
-      // empty query -> score 1 -> kept
-      expect(screen.getByTestId("filter-empty").textContent).toBe("true");
-    });
-
-    it("applies a font choice on change and previews on blur/menu events", () => {
-      const { onUpdate, onTextPreview } = renderToolbar(baseText());
-      fireEvent.click(screen.getByTestId("rs-change"));
-      expect(onUpdate).toHaveBeenCalledWith(
-        "t1",
-        expect.objectContaining({ cssFontFamily: undefined, detectedFontName: undefined, embeddedFontKey: undefined }),
-      );
-      // Commit clears the live preview (second arg undefined).
-      expect(onTextPreview).toHaveBeenCalledWith("t1", undefined);
-
-      onTextPreview.mockClear();
-      fireEvent.click(screen.getByTestId("rs-change-null")); // null -> early return, no update/preview
-      expect(onTextPreview).not.toHaveBeenCalled();
-
-      fireEvent.click(screen.getByTestId("rs-blur"));
-      expect(onTextPreview).toHaveBeenCalledWith("t1", undefined);
-
-      fireEvent.click(screen.getByTestId("rs-menu-close"));
-      expect(onTextPreview).toHaveBeenCalledWith("t1", undefined);
-
-      fireEvent.click(screen.getByTestId("rs-menu-open"));
-      // opening the font menu closes the size menu (sets openMenu undefined)
-    });
-
-    it("filters visible options across every fontSearchScore branch", () => {
-      renderToolbar(baseText());
-      const input = screen.getByTestId("rs-input-query") as HTMLInputElement;
-      const visibleFirst = () => screen.getByTestId("visible-first").textContent;
-      const visibleCount = () => Number(screen.getByTestId("visible-count").textContent);
-
-      // exact label match -> score 100 ranks first
-      fireEvent.change(input, { target: { value: "amiri" } });
-      expect(visibleFirst()).toBe("Amiri");
-
-      // prefix match -> score 80
-      fireEvent.change(input, { target: { value: "ami" } });
-      expect(visibleFirst()).toBe("Amiri");
-
-      // substring match -> score 60 (not a prefix of any label)
-      fireEvent.change(input, { target: { value: "mir" } });
-      expect(visibleCount()).toBeGreaterThan(0);
-
-      // alias exact match -> score 45 (e.g. Arial alias "Helvetica")
-      fireEvent.change(input, { target: { value: "helvetica" } });
-      expect(visibleCount()).toBeGreaterThan(0);
-
-      // alias prefix match -> score 35 (alias "Liberation Sans")
-      fireEvent.change(input, { target: { value: "liberation s" } });
-      expect(visibleCount()).toBeGreaterThan(0);
-
-      // alias substring match -> score 20
-      fireEvent.change(input, { target: { value: "beration" } });
-      expect(visibleCount()).toBeGreaterThan(0);
-
-      // broad query producing ties -> secondary index sort runs
-      fireEvent.change(input, { target: { value: "an" } });
-      expect(visibleCount()).toBeGreaterThan(1);
-
-      // no match -> empty list (score 0 filtered out)
-      fireEvent.change(input, { target: { value: "zzzzzzzz" } });
-      expect(visibleCount()).toBe(0);
-
-      // clearing the query restores the full list
-      fireEvent.change(input, { target: { value: "" } });
-      expect(visibleCount()).toBeGreaterThan(10);
-    });
-
-    it("drives onInputChange for every action branch", () => {
-      renderToolbar(baseText());
-      fireEvent.click(screen.getByTestId("rs-input-change"));
-      fireEvent.click(screen.getByTestId("rs-input-menuclose"));
-      fireEvent.click(screen.getByTestId("rs-input-setvalue"));
-      fireEvent.click(screen.getByTestId("rs-input-other"));
-      // no throw == branches covered
-      expect(screen.getByTestId("font-select")).toBeInTheDocument();
-    });
+  it("applies a picked font family, closing the size menu when the picker takes focus", () => {
+    const { onUpdate } = renderToolbar(baseText());
+    fireEvent.click(screen.getByLabelText("Font size 16"));
+    const picker = screen.getByRole("combobox", { name: "Font family" });
+    fireEvent.focus(picker);
+    expect(screen.queryByRole("menu", { name: "Font size options" })).toBeNull();
+    fireEvent.change(picker, { target: { value: "Courier" } });
+    expect(onUpdate).toHaveBeenCalledWith("t1", { fontFamily: "Courier" });
   });
 
   describe("non-text operation", () => {
@@ -317,7 +227,7 @@ describe("FloatingOperationToolbar", () => {
     it("renders only the common buttons (no text controls)", () => {
       renderToolbar(whiteout);
       expect(screen.queryByLabelText("Bold")).toBeNull();
-      expect(screen.queryByTestId("font-select")).toBeNull();
+      expect(screen.queryByRole("combobox", { name: "Font family" })).toBeNull();
       expect(screen.getByLabelText("Add link")).toBeInTheDocument();
       expect(screen.getByRole("toolbar")).not.toHaveClass("floating-toolbar--text");
       expect(screen.getByText("whiteout")).toBeInTheDocument();
@@ -401,11 +311,5 @@ describe("FloatingOperationToolbar", () => {
     const pdHandled = fireEvent.pointerDown(toolbar);
     expect(clickHandled).toBe(true);
     expect(pdHandled).toBe(true);
-  });
-
-  it("selects Inter as the fallback when the font family is unknown", () => {
-    renderToolbar(baseText({ fontFamily: "TotallyUnknownFont" }));
-    // value label still renders (selected option resolved to Inter)
-    expect(screen.getByTestId("value-label")).toBeInTheDocument();
   });
 });
