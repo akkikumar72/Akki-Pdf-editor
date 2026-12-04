@@ -43,7 +43,12 @@ bun run lint
 bun run test
 bun run build
 bun run e2e
+bun run bench
 ```
+
+The unit suite includes fast-check property tests (`tests/properties/`): one per bug ever fixed
+([catalogue](docs/property-tests.md)), the code's [invariants](docs/invariants.md), and equivalence checks for
+the optimised hot paths ([numbers](docs/performance.md)).
 
 ## Deploy
 

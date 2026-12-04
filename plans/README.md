@@ -6,7 +6,8 @@ otherwise. Each executor: read the plan fully before starting, honor its STOP
 conditions, and update your row when done.
 
 Numbering continues from the retired `plans/` directory (001–014, deleted in
-`cf67407` after completion).
+`cf67407` after completion). Finished plans 017, 021 and 024–027 were retired the
+same way on `akash/speed-prune-invariants`; their rows stay below.
 
 ## Execution order & status
 
@@ -19,12 +20,12 @@ Numbering continues from the retired `plans/` directory (001–014, deleted in
 | 015  | Fix "Rotate view" overlay coordinate desync | P1 | L | — | TODO (reconciled 2026-07-18 at `41f0dd9`: finding verified present, no drift) |
 | 019  | Page insert/delete/rotate O(page) re-extraction | P1 | M | 022 first or together | TODO |
 | 016  | Embed a Unicode fallback font for unencodable text | P2 | L | — | TODO (reconciled 2026-07-18: finding verified present, no drift) |
-| 020  | Bundle splitting + floating-page diet | P2 | M | — | TODO |
+| 020  | Bundle splitting + floating-page diet | P2 | M | — | PARTIAL (step 1 done on akash/speed-prune-invariants: landing JS 779 → 74 kB gzip; step 2, on-demand signature fonts, still TODO) |
 | 022  | Font-registry eviction (FontFace leak) | P2 | M | — | TODO |
 | 023  | Keyboard overlay placement (a11y spike) | P2 | M | — | TODO |
 | 017  | Export interactive AcroForm form fields | P2 | M | — | DONE (2026-08-27) |
 | 018  | Evaluate a maintained pdf-lib fork (spike) | P3 | M | — | TODO (reconciled 2026-07-18: still on pdf-lib ^1.17.1) |
-| 024  | Multi-line text operations always fail export with standard fonts | P2 | M | — | TODO |
+| 024  | Multi-line text operations always fail export with standard fonts | P2 | M | — | DONE (akash/speed-prune-invariants: option (a), per-line measure/align/draw) |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 
@@ -86,8 +87,6 @@ Deep-audit findings fixed in the same session that produced plans 019-023:
   adding manual tab-order controls.
 - **Publish for others to fill and sign**: this requires an intentional hosted
   service and conflicts with the current fully client-side model.
-- **LICENSE**: public repo with no license file (all-rights-reserved by
-  default). Pick one (MIT?) and add `"license"` to package.json.
 - **Committed video binaries (~10MB)** in `video/public/`: keep, LFS, or
   external hosting; history rewrite is a separate call.
 - **Remotion workspace split** (~120MB dev-only install weight in the root

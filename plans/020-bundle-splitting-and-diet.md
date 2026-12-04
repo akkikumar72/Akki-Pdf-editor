@@ -58,7 +58,9 @@ and the CSP (`script-src 'self'`) still loads them.
 
 ## Done criteria
 
-- [ ] Landing-page-reachable JS < 250 kB gzip (record the measured number here)
+- [x] Landing-page-reachable JS < 250 kB gzip: 74 kB gzip (227 kB raw), down from 779 kB, on
+      `akash/speed-prune-invariants`. The worker setup moved to `src/components/pdfjsWorker.ts`, which
+      the editor chunk evaluates before any `<Document>` renders.
 - [ ] Typed signatures render in cursive after a session restore (test or e2e)
 - [ ] Full gate green
 - [ ] `plans/README.md` row updated

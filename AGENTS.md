@@ -25,6 +25,7 @@ browser; edits are modeled as overlay operations and only written into PDF bytes
   - `bun run test` — Vitest unit suite
   - `bun run build` — `tsc -b && vite build`
   - `bun run e2e` — Playwright (needs a Chromium install)
+- `bun run bench` — hot-path benchmarks (`bench/`), each next to the frozen original it replaced.
 - Real-browser smoke test (not a merge gate): `bun run smoke` boots the dev server and
   drives a headless Chromium via [agent-browser](https://agent-browser.dev) to upload the
   committed `pdf/sample-invoice.pdf` fixture and assert the editor renders it. Screenshots
@@ -54,7 +55,8 @@ browser; edits are modeled as overlay operations and only written into PDF bytes
   inline toolbar).
 - `src/utils/` — shared helpers (`coordinates`, `download`, `url`, `fileValidation`, `ids`,
   `storage`).
-- `src/styles/` — `tokens.css` + `app.css` design system (Plus Jakarta Sans).
+- `src/styles/` — `tokens.css` + `app.css` + `studio.css` design system (Playfair Display, Geist; the
+  root `tokens.css` overrides `src/styles/tokens.css`). Delete CSS together with the markup it styles.
 
 ## Conventions & invariants
 
@@ -69,6 +71,31 @@ browser; edits are modeled as overlay operations and only written into PDF bytes
   - CSV/XLSX cells starting with `= + - @` are formula-neutralized in `exportPipeline.ts`.
   - `<img>` overlays only render `data:image/(png|jpeg)` sources.
 - PDF.js documents opened in `pdfEngine` are destroyed in a `finally` block.
+- Reading order goes through `sortInReadingOrder` (`src/utils/textRunGrouping.ts`). Never sort text with
+  a pairwise "within N pt" comparator: it is not transitive.
+- `collapseSupersededPaintRuns` runs once, at extraction. It is not idempotent, so consumers
+  (`groupEditableTextRuns`, Find, exports) take its output as is.
+- Page insert/delete renumber every page reference, including internal link targets
+  (`src/editor/pageOperations.ts`).
+- The reducer's `commit` returns the state unchanged when nothing changed, so no undo step is empty.
+- The editor route, PDF engine (pdf-lib, fontkit, PDF.js) and pricing pages load lazily; keep heavy
+  imports out of `App.tsx`, `LandingRoute` and `useEditorController`'s static imports. Stylesheets stay
+  imported from `main.tsx`: a route-level CSS import moves that file after `app.css` in the cascade.
+- Before merging a UI, CSS or bundling change, compare builds screen by screen with
+  `scripts/compare-builds.ts` (usage in its header): every checkpoint should match `main` except
+  where a change is intended.
+
+## Tests
+
+- Vitest runs two projects: `*.test.ts` in Node, `*.test.tsx` in jsdom. A `.test.ts` file that needs
+  the DOM goes in `DOM_TESTS` in `vitest.config.ts`.
+- `tests/properties/` holds the fast-check suites:
+  - `regressions.*.property.test.ts(x)`: one property per bug ever fixed. Name the bug and its fix
+    commit in the `describe`, and add it to `docs/property-tests.md`. A new bug fix adds its property.
+  - `invariants.property.test.ts`: the rules in `docs/invariants.md`. Keep the two in step.
+  - `equivalence.property.test.ts`: an optimised function must equal the frozen original kept in
+    `tests/properties/reference/`. Keep a reference copy when you optimise a hot path.
+- Coverage must stay at 100% from the example tests alone; don't rely on random property inputs for it.
 
 ## Static assets / deploy
 
