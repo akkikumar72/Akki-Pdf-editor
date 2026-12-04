@@ -73,6 +73,7 @@
     "typescript-eslint": "8.18.2",
     "vite": "^8.0.16",
     "vite-plugin-static-copy": "^4.1.1",
-    "vitest": "^4.1.8"
+    "vitest": "^4.1.8",
+    "z3-solver": "^5.4.2"
   }
 }

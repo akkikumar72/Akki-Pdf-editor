@@ -110,6 +110,7 @@ They retain their own terms:
 - vite@8.0.16: MIT
 - vite-plugin-static-copy@4.1.1: MIT
 - vitest@4.1.8: MIT
+- z3-solver@5.4.2: MIT
 
 The Remotion packages use the separate, non-OSI Remotion License. They are
 development-only video tooling and are not covered by Akkivo's AGPL grant.
