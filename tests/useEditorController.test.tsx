@@ -1345,9 +1345,9 @@ describe("page operations", () => {
     });
     expect(mockedEngine.rotatePage).toHaveBeenCalled();
     expect(result.current.status).toBe("Page rotated");
-    // The new bytes must be parsed for sizes exactly once — loadPdfState reuses
-    // the precomputed result instead of re-deriving it from the same bytes.
-    expect(mockedEngine.getPageSizes).toHaveBeenCalledTimes(1);
+    // Rotation keeps every CropBox, so the new bytes are not parsed for sizes at all.
+    expect(mockedEngine.getPageSizes).not.toHaveBeenCalled();
+    expect(result.current.pageSizes).toEqual(sizes);
   });
 
   it("rotateCurrentPage reports an error", async () => {
@@ -1659,5 +1659,70 @@ describe("refreshRecentSessions", () => {
       await result.current.refreshRecentSessions();
     });
     expect(result.current.recentSessions).toEqual([]);
+  });
+});
+
+describe("page edits reuse the previous extraction", () => {
+  const item = (str: string, pageIndex: number, fontKey?: string) => ({
+    str, pageIndex, fontKey, rect: { x: 10, y: 700, width: 40, height: 12 },
+  });
+  const twoPages = [{ width: 612, height: 792 }, { width: 612, height: 792 }];
+
+  it("rotate, insert and delete never re-read the document, and undo restores the previous text", async () => {
+    mockedEngine.getPageSizes.mockResolvedValue(twoPages);
+    mockedEngine.loadDocument.mockResolvedValue(makeLoaded({ pageCount: 2 }));
+    mockedEngine.extractTextAndFonts.mockResolvedValue({ items: [item("one", 0), item("two", 1)], fonts: {}, links: [] });
+    mockedEngine.rotatePage.mockResolvedValue(new Uint8Array([7]));
+    mockedEngine.insertBlankPage.mockResolvedValue(new Uint8Array([8]));
+    mockedEngine.deletePage.mockResolvedValue(new Uint8Array([9]));
+    const { result } = renderHook(() => useEditorController());
+    await openDocument(result);
+    expect(mockedEngine.extractTextAndFonts).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await result.current.rotateCurrentPage();
+    });
+    expect(result.current.textItems.map((entry) => [entry.str, entry.pageIndex])).toEqual([["one", 0], ["two", 1]]);
+
+    mockedEngine.getPageSizes.mockResolvedValue([...twoPages, twoPages[0]]);
+    await act(async () => {
+      await result.current.insertPageAfter();
+    });
+    expect(result.current.textItems.map((entry) => [entry.str, entry.pageIndex])).toEqual([["one", 0], ["two", 2]]);
+
+    mockedEngine.getPageSizes.mockResolvedValue(twoPages);
+    await act(async () => {
+      await result.current.deleteCurrentPage();
+    });
+    expect(result.current.textItems.map((entry) => [entry.str, entry.pageIndex])).toEqual([["one", 0], ["two", 1]]);
+
+    mockedEngine.getPageSizes.mockResolvedValue([...twoPages, twoPages[0]]);
+    await act(async () => {
+      await result.current.undo();
+    });
+    expect(result.current.textItems.map((entry) => [entry.str, entry.pageIndex])).toEqual([["one", 0], ["two", 2]]);
+    expect(mockedEngine.extractTextAndFonts).toHaveBeenCalledTimes(1);
+  });
+
+  it("a crop re-reads the document but keeps the font keys existing edits use", async () => {
+    const program = new Uint8Array([1, 2, 3]);
+    mockedEngine.extractTextAndFonts.mockResolvedValueOnce({
+      items: [item("one", 0, "g_d0_f1")],
+      fonts: { g_d0_f1: { key: "g_d0_f1", bytes: program } },
+      links: [],
+    });
+    mockedEngine.extractTextAndFonts.mockResolvedValueOnce({
+      items: [item("one", 0, "g_d1_f1")],
+      fonts: { g_d1_f1: { key: "g_d1_f1", bytes: new Uint8Array([1, 2, 3]) } },
+      links: [],
+    });
+    const { result } = renderHook(() => useEditorController());
+    await openDocument(result);
+    await act(async () => {
+      await result.current.cropPages({ x: 61.2, y: 79.2, width: 306, height: 396 }, "current");
+    });
+    expect(mockedEngine.extractTextAndFonts).toHaveBeenCalledTimes(2);
+    expect(Object.keys(result.current.documentFonts)).toEqual(["g_d0_f1"]);
+    expect(result.current.textItems[0].fontKey).toBe("g_d0_f1");
   });
 });

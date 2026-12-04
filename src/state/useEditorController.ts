@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { importedLinkOperation } from "../editor/linkTarget";
 import {
+  carryOverFontKeys,
+  extractedContentAfterDelete,
+  extractedContentAfterInsert,
   remapOperationsForCroppedPages,
   shiftOperationsForDeletedPage,
   shiftOperationsForInsertedPage,
@@ -8,6 +11,7 @@ import {
 import { duplicateOperation } from "../editor/selectionModel";
 import { editReducer, getSelectedOperation, getSelectedOperations, initialEditState } from "./editModel";
 import type { DocumentSnapshot, EditState } from "./editModel";
+import type { ExtractedContent } from "../editor/pageOperations";
 import type {
   DocumentFonts,
   EditOperation, EditOperationPatch,
@@ -50,6 +54,10 @@ export function useEditorController() {
   const [editState, dispatch] = useReducer(editReducer, initialEditState);
   const pageStageRef = useRef<HTMLDivElement>(null);
   const documentMutationPendingRef = useRef(false);
+  // Text extraction per document revision (its bytes object). Page edits derive
+  // the next revision's content instead of re-reading every page with PDF.js,
+  // and undo/redo restore a revision's content without extracting again.
+  const extractionCache = useRef(new WeakMap<Uint8Array, ExtractedContent>());
 
   const runDocumentMutation = useCallback(async (mutation: () => Promise<void>) => {
     if (documentMutationPendingRef.current) return false;
@@ -76,12 +84,17 @@ export function useEditorController() {
   const pageTextItems = useMemo(() => textItems.filter((item) => item.pageIndex === pageIndex), [textItems, pageIndex]);
 
   const hydratePdfState = useCallback(
-    async (loaded: LoadedPdf, precomputedSizes?: Array<{ width: number; height: number }>) => {
+    async (
+      loaded: LoadedPdf,
+      precomputedSizes?: Array<{ width: number; height: number }>,
+      knownContent?: ExtractedContent,
+    ) => {
       const engine = await loadPdfEngine();
       const [content, sizes] = await Promise.all([
-        engine.extractTextAndFonts(loaded.bytes),
+        knownContent ?? extractionCache.current.get(loaded.bytes) ?? engine.extractTextAndFonts(loaded.bytes),
         precomputedSizes ?? engine.getPageSizes(loaded.bytes),
       ]);
+      extractionCache.current.set(loaded.bytes, content);
       setDocument(loaded);
       setTextItems(content.items);
       setDocumentFonts(content.fonts);
@@ -399,10 +412,22 @@ export function useEditorController() {
       // so earlier snapshots deliberately stay in the coordinate system of the
       // exact PDF revision they belong to. Defaults to identity for rotation.
       shiftOperations: (operations: EditOperation[]) => EditOperation[] = (operations) => operations,
+      // Derives the next revision's text (and, when known, page sizes) from the
+      // current one. Without it (a crop moves page content) the new bytes are
+      // extracted again.
+      derive?: {
+        content: (content: ExtractedContent) => ExtractedContent;
+        sizes?: (sizes: Array<{ width: number; height: number }>) => Array<{ width: number; height: number }>;
+      },
     ) => {
       /* v8 ignore next -- all callers (insert/delete/rotate page) already early-return when document is null, so this guard never observes a null document */
       if (!document) return;
-      const sizes = await (await loadPdfEngine()).getPageSizes(bytes);
+      const engine = await loadPdfEngine();
+      const sizes = derive?.sizes ? derive.sizes(pageSizes) : await engine.getPageSizes(bytes);
+      const current = extractionCache.current.get(document.bytes);
+      const content = derive && current
+        ? derive.content(current)
+        : carryOverFontKeys(documentFonts, await engine.extractTextAndFonts(bytes));
       const next: LoadedPdf = {
         ...document,
         bytes,
@@ -421,7 +446,7 @@ export function useEditorController() {
         label: statusMessage,
         beforeDocument: { bytes: document.bytes, pageIndex },
       });
-      await hydratePdfState(next, sizes);
+      await hydratePdfState(next, sizes, content);
       dispatch({
         type: "reset",
         operations: nextEditState.operations,
@@ -431,7 +456,7 @@ export function useEditorController() {
       setPageIndex(Math.min(nextPageIndex, Math.max(0, next.pageCount - 1)));
       setStatus(statusMessage);
     },
-    [document, editState, hydratePdfState, pageIndex],
+    [document, documentFonts, editState, hydratePdfState, pageIndex, pageSizes],
   );
 
   const insertPageAfter = useCallback(async () => {
@@ -439,8 +464,14 @@ export function useEditorController() {
     await runDocumentMutation(async () => {
       try {
         const bytes = await (await loadPdfEngine()).insertBlankPage(document.bytes, pageIndex);
-        await updateDocumentBytes(bytes, pageIndex + 1, "Blank page inserted", (operations) =>
-          shiftOperationsForInsertedPage(operations, pageIndex + 1),
+        await updateDocumentBytes(
+          bytes,
+          pageIndex + 1,
+          "Blank page inserted",
+          (operations) => shiftOperationsForInsertedPage(operations, pageIndex + 1),
+          // The blank page copies the current page's MediaBox, which page sizes
+          // (CropBoxes) do not record, so sizes are read from the new bytes.
+          { content: (content) => extractedContentAfterInsert(content, pageIndex + 1) },
         );
       } catch (error) {
         setStatus(error instanceof Error ? error.message : "Could not insert page.");
@@ -453,8 +484,15 @@ export function useEditorController() {
     await runDocumentMutation(async () => {
       try {
         const bytes = await (await loadPdfEngine()).deletePage(document.bytes, pageIndex);
-        await updateDocumentBytes(bytes, Math.max(0, pageIndex - 1), "Page deleted", (operations) =>
-          shiftOperationsForDeletedPage(operations, pageIndex),
+        await updateDocumentBytes(
+          bytes,
+          Math.max(0, pageIndex - 1),
+          "Page deleted",
+          (operations) => shiftOperationsForDeletedPage(operations, pageIndex),
+          {
+            content: (content) => extractedContentAfterDelete(content, pageIndex),
+            sizes: (sizes) => sizes.filter((_, index) => index !== pageIndex),
+          },
         );
       } catch (error) {
         setStatus(error instanceof Error ? error.message : "Could not delete page.");
@@ -467,7 +505,12 @@ export function useEditorController() {
     await runDocumentMutation(async () => {
       try {
         const bytes = await (await loadPdfEngine()).rotatePage(document.bytes, pageIndex);
-        await updateDocumentBytes(bytes, pageIndex, "Page rotated");
+        // /Rotate only changes how the page is shown: PDF.js reports the same
+        // text geometry and the CropBox stays, so both carry over unchanged.
+        await updateDocumentBytes(bytes, pageIndex, "Page rotated", undefined, {
+          content: (content) => content,
+          sizes: (sizes) => sizes,
+        });
       } catch (error) {
         setStatus(error instanceof Error ? error.message : "Could not rotate page.");
       }
