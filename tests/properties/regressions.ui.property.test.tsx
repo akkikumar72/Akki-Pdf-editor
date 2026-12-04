@@ -47,9 +47,6 @@ vi.mock("../../src/utils/caret", () => ({
   caretRangeFromClientPoint: () => null,
 }));
 vi.mock("../../src/utils/storage", () => ({
-  listSignatures: vi.fn(async () => []),
-  saveSignature: vi.fn(async () => undefined),
-  deleteSignature: vi.fn(async () => undefined),
   saveSession: vi.fn(async () => undefined),
   listSessions: vi.fn(async () => []),
   getLatestSession: vi.fn(async () => undefined),
@@ -57,17 +54,9 @@ vi.mock("../../src/utils/storage", () => ({
   deleteSession: vi.fn(async () => undefined),
   clearSessions: vi.fn(async () => undefined),
 }));
-vi.mock("../../src/utils/signatureRaster", () => ({
-  rasterizeTypedSignature: vi.fn(() => ({ dataUrl: "data:image/png;base64,AAAA", width: 200, height: 80 })),
-}));
 vi.mock("../../src/utils/imageSizing", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/utils/imageSizing")>();
   return { ...actual, loadImageSize: vi.fn(async () => ({ width: 640, height: 480 })) };
-});
-// The draw pad's stroke model is only observable through what it paints.
-vi.mock("../../src/utils/signatureInk", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/utils/signatureInk")>();
-  return { ...actual, renderInk: vi.fn(actual.renderInk) };
 });
 vi.mock("../../src/engine/pdfEngine", () => ({
   pdfEngine: {
@@ -93,7 +82,6 @@ import { fontFamilyPatch } from "../../src/components/fontFamilyPatch";
 import { Inspector } from "../../src/components/Inspector";
 import { OperationOverlay } from "../../src/components/OperationOverlay";
 import { PdfCanvas } from "../../src/components/PdfCanvas";
-import { SignatureModal } from "../../src/components/SignatureModal";
 import { NEW_TEXT_PLACEHOLDER } from "../../src/editor/operationFactory";
 import { getToolHint } from "../../src/editor/toolHints";
 import { TOOL_BY_ID } from "../../src/editor/toolRegistry";
@@ -101,9 +89,6 @@ import { pdfEngine } from "../../src/engine/pdfEngine";
 import { useEditorController } from "../../src/state/useEditorController";
 import { downloadBlob } from "../../src/utils/download";
 import { validatePdfFile } from "../../src/utils/fileValidation";
-import { safeImageSrc } from "../../src/utils/safeImage";
-import { exportInkPng, renderInk, type InkStroke } from "../../src/utils/signatureInk";
-import { listSignatures } from "../../src/utils/storage";
 import { sanitizeUrl } from "../../src/utils/url";
 
 const seededPrototypeMethods: Array<[object, string]> = [];
@@ -157,72 +142,6 @@ describe("download-revoke 92bfdea", () => {
         },
       ),
       { numRuns: 50 },
-    );
-  });
-});
-
-describe("ink-png-guard d328c6d", () => {
-  const inkStroke: fc.Arbitrary<InkStroke> = record({
-    points: fc.array(
-      record({
-        x: fc.double({ min: 0, max: 440, noNaN: true }),
-        y: fc.double({ min: 0, max: 160, noNaN: true }),
-        pressure: fc.double({ min: 0, max: 1, noNaN: true }),
-      }),
-      { minLength: 1, maxLength: 6 },
-    ),
-    color: fc.constantFrom("#000000", "#2b4ea1"),
-    simulatePressure: fc.boolean(),
-  });
-  const serialized = fc.oneof(
-    fc.string({ maxLength: 40 }),
-    fc
-      .tuple(
-        fc.constantFrom(
-          "data:image/png;base64,",
-          "DATA:IMAGE/PNG;BASE64,",
-          "data:image/png,",
-          "data:image/jpeg;base64,",
-          "data:image/svg+xml;base64,",
-          "data:,",
-          " data:image/png;base64,",
-          "data:image/pngx;base64,",
-          "javascript:alert(1)//",
-        ),
-        fc.base64String({ maxLength: 24 }),
-      )
-      .map(([prefix, payload]) => prefix + payload),
-  );
-
-  it("an exported signature is null or a data URL every <img> overlay will render, whatever the canvas returns", () => {
-    fc.assert(
-      fc.property(fc.array(inkStroke, { minLength: 1, maxLength: 3 }), fc.option(serialized, { nil: undefined }), (strokes, value) => {
-        const context = {
-          fillStyle: "#000000",
-          setTransform: vi.fn(),
-          beginPath: vi.fn(),
-          moveTo: vi.fn(),
-          quadraticCurveTo: vi.fn(),
-          closePath: vi.fn(),
-          fill: vi.fn(),
-        };
-        const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => context as never);
-        const toDataURL = vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockImplementation(() => {
-          if (value === undefined) throw new Error("tainted");
-          return value;
-        });
-        try {
-          const exported = exportInkPng(strokes);
-          if (exported) {
-            expect(exported.dataUrl).toBe(value);
-            expect(safeImageSrc(exported.dataUrl)).toBe(exported.dataUrl);
-          }
-        } finally {
-          getContext.mockRestore();
-          toDataURL.mockRestore();
-        }
-      }),
-      { numRuns: 150 },
     );
   });
 });
@@ -501,7 +420,7 @@ const DOC: LoadedPdf = { name: "doc.pdf", bytes: new Uint8Array([1, 2, 3, 4]), p
 const ALL_TOOLS = Object.keys(TOOL_BY_ID) as EditorTool[];
 /** Pressing an overlay with the eraser erases instead of dragging, by design. */
 const DRAG_TOOLS = ALL_TOOLS.filter((tool) => tool !== "erase");
-const CLICK_TOOLS = ALL_TOOLS.filter((tool) => ["point", "file", "prompt"].includes(TOOL_BY_ID[tool].placement));
+const CLICK_TOOLS = ALL_TOOLS.filter((tool) => ["point", "file"].includes(TOOL_BY_ID[tool].placement));
 type CanvasProps = React.ComponentProps<typeof PdfCanvas>;
 
 function installStageStubs() {
@@ -614,7 +533,6 @@ describe("pointercancel-commit 2fd4c03, escape-commit 765b56d", () => {
   it("after a cancelled drag the next real click still places (counterexample on main: it was swallowed; fixed)", () => {
     fc.assert(
       fc.property(fc.constantFrom(...CLICK_TOOLS), pointerPath.filter((path) => path.length > 0), (tool, path) => {
-        vi.mocked(listSignatures).mockClear();
         const inputClick = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);
         inputClick.mockClear();
         const op = shapeOp();
@@ -622,7 +540,6 @@ describe("pointercancel-commit 2fd4c03, escape-commit 765b56d", () => {
         const effects = () =>
           vi.mocked(props.onOperationAdd).mock.calls.length +
           vi.mocked(props.onOperationsAdd).mock.calls.length +
-          vi.mocked(listSignatures).mock.calls.length +
           inputClick.mock.calls.length +
           view.container.querySelectorAll('[role="dialog"]').length;
         dragOverlay(stage, view.container.querySelector(".operation--shape-rectangle")!, path);
@@ -670,7 +587,6 @@ describe("stray-op-after-drag b5f77b3, 974ee31", () => {
   it("the click a browser fires after any real drag never creates anything, with any tool", () => {
     fc.assert(
       fc.property(fc.constantFrom(...ALL_TOOLS), pointerPath, freeDelta, (tool, path, [dx, dy]) => {
-        vi.mocked(listSignatures).mockClear();
         const inputClick = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);
         inputClick.mockClear();
         const op = shapeOp();
@@ -678,7 +594,6 @@ describe("stray-op-after-drag b5f77b3, 974ee31", () => {
         const effects = () =>
           vi.mocked(props.onOperationAdd).mock.calls.length +
           vi.mocked(props.onOperationsAdd).mock.calls.length +
-          vi.mocked(listSignatures).mock.calls.length +
           inputClick.mock.calls.length +
           view.container.querySelectorAll('[role="dialog"]').length;
         const end = dragOverlay(stage, view.container.querySelector(".operation--shape-rectangle")!, [...path, [START.x + dx, START.y + dy]]);
@@ -1033,79 +948,6 @@ describe("concurrent-doc-mutation 765b56d", () => {
   });
 });
 
-describe("sig-pointer-isolation 35d1af5, 0d6258b", () => {
-  type PadEvent = { type: "down" | "move" | "up" | "cancel"; pointerId: number; x: number; y: number; buttons: number };
-  // Pointer 1 samples sit in the top band and pointer 2 samples in the bottom band, so a stroke's origin is readable from its points.
-  const padEvent: fc.Arbitrary<PadEvent> = fc.constantFrom(1, 2).chain((pointerId) =>
-    record({
-      type: fc.constantFrom("down" as const, "move" as const, "move" as const, "move" as const, "up" as const, "cancel" as const),
-      pointerId: fc.constant(pointerId),
-      x: fc.integer({ min: 0, max: 440 }),
-      y: pointerId === 1 ? fc.integer({ min: 0, max: 70 }) : fc.integer({ min: 90, max: 160 }),
-      buttons: fc.constantFrom(1, 1, 1, 0),
-    }),
-  );
-
-  beforeEach(() => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
-      () =>
-        ({
-          fillStyle: "#000000", setTransform: vi.fn(), clearRect: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(),
-          quadraticCurveTo: vi.fn(), closePath: vi.fn(), fill: vi.fn(),
-        }) as never,
-    );
-    spyOnMissing(HTMLElement.prototype, "setPointerCapture");
-    vi.spyOn(HTMLCanvasElement.prototype, "getBoundingClientRect").mockImplementation(
-      () => ({ left: 0, top: 0, x: 0, y: 0, width: 440, height: 160, right: 440, bottom: 160, toJSON: () => ({}) }) as DOMRect,
-    );
-  });
-
-  it("one pointer inks at a time: no stroke mixes pointers, and a cancelled stroke is dropped", () => {
-    fc.assert(
-      fc.property(fc.array(padEvent, { minLength: 1, maxLength: 25 }), (events) => {
-        vi.mocked(renderInk).mockClear();
-        const view = render(<SignatureModal onCancel={() => undefined} onSave={() => undefined} />);
-        fireEvent.click(within(view.container).getByRole("tab", { name: "Draw" }));
-        const canvas = view.container.querySelector(".signature-modal__canvas") as HTMLCanvasElement;
-        let active: number | null = null;
-        const model: Array<Array<{ x: number; y: number }>> = [];
-        for (const event of events) {
-          const init = { clientX: event.x, clientY: event.y, pointerId: event.pointerId, buttons: event.buttons };
-          if (event.type === "down") {
-            fireEvent.pointerDown(canvas, { ...init, buttons: 1 });
-            if (active === null) {
-              active = event.pointerId;
-              model.push([{ x: event.x, y: event.y }]);
-            }
-          } else if (event.type === "move") {
-            fireEvent.pointerMove(canvas, init);
-            if (active === event.pointerId) {
-              if (event.buttons === 0) active = null;
-              else model[model.length - 1].push({ x: event.x, y: event.y });
-            }
-          } else if (event.type === "up") {
-            fireEvent.pointerUp(canvas, init);
-            if (active === event.pointerId) active = null;
-          } else {
-            fireEvent.pointerCancel(canvas, init);
-            if (active === event.pointerId) {
-              active = null;
-              model.pop();
-            }
-          }
-        }
-        const calls = vi.mocked(renderInk).mock.calls;
-        const snap = (value: number) => Math.round(value * 1e6) / 1e6;
-        const painted = (calls[calls.length - 1][1] as InkStroke[]).map((stroke) => stroke.points.map(({ x, y }) => ({ x: snap(x), y: snap(y) })));
-        for (const stroke of painted) expect(new Set(stroke.map(({ y }) => (y <= 70 ? 1 : 2))).size).toBe(1);
-        expect(painted).toEqual(model);
-        view.unmount();
-      }),
-      { numRuns: 60 },
-    );
-  });
-});
-
 describe("error-boundary 2fd4c03", () => {
   // Falsy thrown values blanked the page on main (the boundary tested the value itself); fixed.
   const thrown = fc.oneof(
@@ -1155,18 +997,16 @@ describe("native-img-drag 5657f47", () => {
   beforeEach(installStageStubs);
   const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
-  it("no image or signature overlay can start a native browser drag that steals the move gesture", () => {
+  it("no image overlay can start a native browser drag that steals the move gesture", () => {
     fc.assert(
-      fc.property(fc.array(fc.constantFrom("image", "signature"), { minLength: 1, maxLength: 4 }), fc.boolean(), (kinds, selected) => {
-        const operations: EditOperation[] = kinds.map((kind, index) => {
-          const base = { id: `${kind}-${index}`, pageIndex: 0, rect: { x: 40 + index * 120, y: 400, width: 100, height: 60 }, createdAt: 1 };
-          return kind === "image"
-            ? { ...base, type: "image", dataUrl: PNG, mimeType: "image/png" }
-            : { ...base, type: "signature", mode: "image", value: PNG, color: "#000", fontFamily: "Caveat" };
-        });
+      fc.property(fc.integer({ min: 1, max: 4 }), fc.boolean(), (count, selected) => {
+        const operations: EditOperation[] = Array.from({ length: count }, (_, index) => ({
+          id: `image-${index}`, type: "image", pageIndex: 0, rect: { x: 40 + index * 120, y: 400, width: 100, height: 60 }, createdAt: 1,
+          dataUrl: PNG, mimeType: "image/png",
+        }));
         const { view } = renderCanvas({ operations, selectedIds: selected ? [operations[0].id] : [] });
         const images = [...view.container.querySelectorAll(".page-stage img")];
-        expect(images.length).toBeGreaterThanOrEqual(kinds.length);
+        expect(images.length).toBeGreaterThanOrEqual(count);
         for (const image of images) expect(image.getAttribute("draggable")).toBe("false");
         view.unmount();
       }),
@@ -1294,7 +1134,7 @@ describe("escape-precedence 765b56d", () => {
   it("Escape closes the narrow-screen sidebar only when nothing else claimed it", async () => {
     const { WorkbenchSidebar } = await import("../../src/components/WorkbenchSidebar");
     fc.assert(
-      fc.property(fc.integer({ min: 320, max: 1600 }), fc.boolean(), fc.constantFrom("All tools", "Pages", "Annotate", "Sign", "History", "Export", "Help"), (width, claimed, panel) => {
+      fc.property(fc.integer({ min: 320, max: 1600 }), fc.boolean(), fc.constantFrom("All tools", "Pages", "Annotate", "History", "Export", "Help"), (width, claimed, panel) => {
         vi.stubGlobal("innerWidth", width);
         const noop = vi.fn();
         const view = render(

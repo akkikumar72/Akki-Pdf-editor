@@ -12,7 +12,6 @@ import type {
   LinkOperation,
   RedactionOperation,
   ShapeOperation,
-  SignatureOperation,
   StampOperation,
   TextOperation,
   WhiteoutOperation,
@@ -477,45 +476,6 @@ describe("OperationOverlay - non-text branches", () => {
     const { container } = renderOverlay(op);
     expect(container.querySelector(".operation--image")).toBeTruthy();
     expect(container.querySelector("img")).toBeNull();
-  });
-
-  it("renders a signature in image mode with a valid value", () => {
-    const op: SignatureOperation = {
-      id: "sig", type: "signature", pageIndex: 0, rect: RECT, createdAt: 1,
-      mode: "image", value: "data:image/jpeg;base64,BBBB", color: "#000", fontFamily: "Inter",
-    };
-    const { container } = renderOverlay(op);
-    expect(container.querySelector('img[alt="Signature"]')).toBeTruthy();
-  });
-
-  it("renders a signature in image mode with an unsafe value (no img)", () => {
-    const op: SignatureOperation = {
-      id: "sig2", type: "signature", pageIndex: 0, rect: RECT, createdAt: 1,
-      mode: "image", value: "nope", color: "#000", fontFamily: "Inter",
-    };
-    const { container } = renderOverlay(op);
-    expect(container.querySelector(".operation--signature")).toBeTruthy();
-    expect(container.querySelector("img")).toBeNull();
-  });
-
-  it("renders a typed signature value", () => {
-    const op: SignatureOperation = {
-      id: "sig3", type: "signature", pageIndex: 0, rect: RECT, createdAt: 1,
-      mode: "typed", value: "Akash", color: "#123456", fontFamily: "Inter",
-    };
-    const { container } = renderOverlay(op);
-    const el = container.querySelector(".operation--signature") as HTMLDivElement;
-    expect(el.textContent).toBe("Akash");
-  });
-
-  it("renders a typed signature with a signature-studio handwriting face", () => {
-    const op: SignatureOperation = {
-      id: "sig4", type: "signature", pageIndex: 0, rect: RECT, createdAt: 1,
-      mode: "typed", value: "Akash", color: "#123456", fontFamily: "Caveat",
-    };
-    const { container } = renderOverlay(op);
-    const el = container.querySelector(".operation--signature") as HTMLDivElement;
-    expect(el.style.fontFamily).toContain("Caveat");
   });
 
   it("renders a stamp with label and colors", () => {

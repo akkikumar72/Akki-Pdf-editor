@@ -383,41 +383,6 @@ describe("Inspector", () => {
     });
   });
 
-  describe("signature operation", () => {
-    it("offers a color control for a typed signature", () => {
-      const typed: EditOperation = {
-        id: "sig-1",
-        type: "signature",
-        mode: "typed",
-        pageIndex: 0,
-        rect,
-        createdAt: 1,
-        value: "Akki",
-        color: "#333333",
-        fontFamily: "Caveat",
-      };
-      const { onUpdate } = renderInspector(typed);
-      fireEvent.change(screen.getByLabelText("Color"), { target: { value: "#0000ff" } });
-      expect(onUpdate).toHaveBeenCalledWith("sig-1", { color: "#0000ff" });
-    });
-
-    it("hides the color control for an image signature (baked-in ink)", () => {
-      const image: EditOperation = {
-        id: "sig-2",
-        type: "signature",
-        mode: "image",
-        pageIndex: 0,
-        rect,
-        createdAt: 1,
-        value: "data:image/png;base64,AAAA",
-        color: "#333333",
-        fontFamily: "Caveat",
-      };
-      renderInspector(image);
-      expect(screen.queryByLabelText("Color")).not.toBeInTheDocument();
-    });
-  });
-
   describe("link operation", () => {
     function linkOp(target: LinkOperation["target"], id = "l1"): EditOperation {
       return { id, type: "link", pageIndex: 0, rect, createdAt: 1, target };

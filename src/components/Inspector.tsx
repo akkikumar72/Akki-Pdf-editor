@@ -519,17 +519,6 @@ function InspectorComponent({
             </>
           ) : null}
 
-          {operation.type === "signature" && operation.mode === "typed" ? (
-            <label>
-              Color
-              <input
-                type="color"
-                value={operation.color}
-                onChange={(event) => update({ color: event.currentTarget.value })}
-              />
-            </label>
-          ) : null}
-
           {operation.type === "form-mark" ? (
             <>
               <div className="segmented" aria-label="Mark style">

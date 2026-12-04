@@ -37,7 +37,6 @@ const TOOL_HINTS: Partial<Record<EditorTool, ToolHint>> = {
 
   image: { armed: "Click a location on the page to add image" },
   stamp: { armed: "Click a location on the page to add a stamp" },
-  signature: { armed: "Click a location on the page to add signature" },
 
   "annotate-text": { armed: "Click a location on the page to add a note" },
   callout: { armed: "Drag a callout box near the content it should point to", drawing: "Click and drag to size the callout" },

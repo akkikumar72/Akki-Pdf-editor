@@ -8,7 +8,6 @@ export type EditorTool =
   | "erase"
   | "image"
   | "stamp"
-  | "signature"
   | "shape"
   | "shape-ellipse"
   | "shape-line"
@@ -101,14 +100,6 @@ export type ImageOperation = BaseOperation & {
   mimeType: "image/png" | "image/jpeg";
 };
 
-export type SignatureOperation = BaseOperation & {
-  type: "signature";
-  mode: "typed" | "drawn" | "image";
-  value: string;
-  color: string;
-  fontFamily: string;
-};
-
 export type StampOperation = BaseOperation & {
   type: "stamp";
   label: string;
@@ -192,7 +183,6 @@ export type EditOperation =
   | WhiteoutOperation
   | RedactionOperation
   | ImageOperation
-  | SignatureOperation
   | StampOperation
   | ShapeOperation
   | InkOperation

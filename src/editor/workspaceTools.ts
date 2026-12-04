@@ -18,7 +18,7 @@ export const WORKSPACE_TOOL_SECTIONS: { label: string; tools: EditorTool[] }[] =
     ],
   },
   { label: "Shapes", tools: ["shape", "shape-ellipse", "shape-line", "shape-arrow"] },
-  { label: "Sign & stamp", tools: ["signature", "stamp", "mark-check", "mark-cross"] },
+  { label: "Stamps & marks", tools: ["stamp", "mark-check", "mark-cross"] },
 ];
 
 export function workspaceToolLabel(id: EditorTool) {

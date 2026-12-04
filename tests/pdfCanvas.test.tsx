@@ -65,20 +65,6 @@ vi.mock("../src/utils/caret", () => ({
   caretRangeFromClientPoint: () => null,
 }));
 
-// storage: jsdom has no indexedDB; the signature-store calls are stubbed and
-// steered per test (saved signatures present / absent / failing).
-vi.mock("../src/utils/storage", () => ({
-  listSignatures: vi.fn(async () => []),
-  saveSignature: vi.fn(async () => undefined),
-  deleteSignature: vi.fn(async () => undefined),
-}));
-
-// Typed-signature rasterization needs a real canvas text pipeline; return a
-// deterministic PNG here (the real function is unit-tested separately).
-vi.mock("../src/utils/signatureRaster", () => ({
-  rasterizeTypedSignature: vi.fn(() => ({ dataUrl: "data:image/png;base64,AAAA", width: 200, height: 80 })),
-}));
-
 // jsdom never loads image resources, so natural dimensions are stubbed.
 vi.mock("../src/utils/imageSizing", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/utils/imageSizing")>();
@@ -86,7 +72,6 @@ vi.mock("../src/utils/imageSizing", async (importOriginal) => {
 });
 
 import { PdfCanvas } from "../src/components/PdfCanvas";
-import { deleteSignature, listSignatures, saveSignature, type SavedSignature } from "../src/utils/storage";
 import { loadImageSize } from "../src/utils/imageSizing";
 
 const PAGE = { width: 612, height: 792 };
@@ -535,207 +520,6 @@ describe("PdfCanvas - image tool", () => {
     });
     fireEvent.click(stage, { clientX: 250, clientY: 250 });
     expect(onOperationAdd).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("PdfCanvas - signature flow", () => {
-  const savedTyped: SavedSignature = {
-    id: "saved-1", createdAt: 2, mode: "typed", value: "Akki", color: "#000000", fontFamily: "Caveat",
-  };
-  const savedImage: SavedSignature = {
-    id: "saved-2", createdAt: 1, mode: "image", value: "data:image/png;base64,AAAA", color: "#000000",
-  };
-
-  it("opens the signature studio when there are no saved signatures", async () => {
-    const { stage, getByRole } = renderCanvas({ activeTool: "signature" });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    expect(getByRole("dialog", { name: "Create signature" })).toBeTruthy();
-  });
-
-  it("opens the studio even when listing saved signatures fails", async () => {
-    vi.mocked(listSignatures).mockRejectedValueOnce(new Error("idb down"));
-    const { stage, getByRole } = renderCanvas({ activeTool: "signature" });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    expect(getByRole("dialog", { name: "Create signature" })).toBeTruthy();
-  });
-
-  it("saves + places a typed signature from the studio (rasterized to an image op)", async () => {
-    const onOperationAdd = vi.fn();
-    const onOperationSelect = vi.fn();
-    const { stage, getByRole, getByLabelText, queryByRole } = renderCanvas({
-      activeTool: "signature", onOperationAdd, onOperationSelect,
-    });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    const dialog = getByRole("dialog", { name: "Create signature" });
-    const saveButton = within(dialog).getByRole("button", { name: "Save signature" }) as HTMLButtonElement;
-    expect(saveButton.disabled).toBe(true);
-    fireEvent.change(getByLabelText("Full name"), { target: { value: "Akki Pathak" } });
-    expect(saveButton.disabled).toBe(false);
-    await act(async () => {
-      fireEvent.click(saveButton);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(queryByRole("dialog", { name: "Create signature" })).toBeNull();
-    expect(saveSignature).toHaveBeenCalledWith(expect.objectContaining({ mode: "typed", value: "Akki Pathak" }));
-    await waitFor(() => expect(onOperationAdd).toHaveBeenCalled());
-    const created = onOperationAdd.mock.calls[0][0];
-    expect(created.type).toBe("signature");
-    expect(created.mode).toBe("image");
-    expect(created.value).toBe("data:image/png;base64,AAAA");
-    expect(onOperationSelect).toHaveBeenCalledWith([created.id]);
-  });
-
-  it("does not persist when the save-for-reuse checkbox is unchecked, and notices a failing save", async () => {
-    const onNotice = vi.fn();
-    const { stage, getByRole, getByLabelText } = renderCanvas({ activeTool: "signature", onNotice });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 100, clientY: 100 });
-      await Promise.resolve();
-    });
-    fireEvent.change(getByLabelText("Full name"), { target: { value: "Akki" } });
-    fireEvent.click(getByLabelText("Save signature for reuse"));
-    await act(async () => {
-      fireEvent.click(within(getByRole("dialog", { name: "Create signature" })).getByRole("button", { name: "Save signature" }));
-      await Promise.resolve();
-    });
-    expect(saveSignature).not.toHaveBeenCalled();
-
-    // Second run: keep the checkbox on but make persistence fail.
-    vi.mocked(saveSignature).mockRejectedValueOnce(new Error("full"));
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 100, clientY: 100 });
-      await Promise.resolve();
-    });
-    fireEvent.change(getByLabelText("Full name"), { target: { value: "Akki" } });
-    await act(async () => {
-      fireEvent.click(within(getByRole("dialog", { name: "Create signature" })).getByRole("button", { name: "Save signature" }));
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    await waitFor(() => expect(onNotice).toHaveBeenCalledWith("Could not save the signature for reuse."));
-  });
-
-  it("cancelling the studio leaves the document untouched", async () => {
-    const onOperationAdd = vi.fn();
-    const { stage, getByRole, queryByRole } = renderCanvas({ activeTool: "signature", onOperationAdd });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 100, clientY: 100 });
-      await Promise.resolve();
-    });
-    fireEvent.click(within(getByRole("dialog", { name: "Create signature" })).getByRole("button", { name: "Cancel" }));
-    expect(queryByRole("dialog", { name: "Create signature" })).toBeNull();
-    expect(onOperationAdd).not.toHaveBeenCalled();
-  });
-
-  it("shows the saved-signature picker and places a chosen signature at the click point", async () => {
-    vi.mocked(listSignatures).mockResolvedValueOnce([savedTyped, savedImage]);
-    const onOperationAdd = vi.fn();
-    const { stage, getByRole, queryByRole } = renderCanvas({ activeTool: "signature", onOperationAdd });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    const picker = getByRole("dialog", { name: "Place signature" });
-    await act(async () => {
-      fireEvent.click(within(picker).getByRole("button", { name: "Place signature Akki" }));
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(queryByRole("dialog", { name: "Place signature" })).toBeNull();
-    await waitFor(() => expect(onOperationAdd).toHaveBeenCalled());
-    expect(onOperationAdd.mock.calls[0][0].type).toBe("signature");
-  });
-
-  it("places a saved image signature (natural-size lookup path)", async () => {
-    vi.mocked(listSignatures).mockResolvedValueOnce([savedImage]);
-    const onOperationAdd = vi.fn();
-    const { stage, getByRole } = renderCanvas({ activeTool: "signature", onOperationAdd });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    const picker = getByRole("dialog", { name: "Place signature" });
-    await act(async () => {
-      fireEvent.click(within(picker).getByRole("button", { name: "Place signature image" }));
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    await waitFor(() => expect(onOperationAdd).toHaveBeenCalled());
-    const created = onOperationAdd.mock.calls[0][0];
-    expect(created.mode).toBe("image");
-    // 640x480 natural, fit into the 260x110 signature box -> 147x110.
-    expect(Math.round(created.rect.height)).toBe(110);
-  });
-
-  it("deletes a saved signature from the picker, noticing a failing delete", async () => {
-    vi.mocked(listSignatures).mockResolvedValueOnce([savedTyped, savedImage]);
-    const onNotice = vi.fn();
-    const { stage, getByRole } = renderCanvas({ activeTool: "signature", onNotice });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    const picker = getByRole("dialog", { name: "Place signature" });
-    const deleteButtons = within(picker).getAllByRole("button", { name: "Delete saved signature" });
-    expect(deleteButtons).toHaveLength(2);
-    await act(async () => {
-      fireEvent.click(deleteButtons[0]);
-      await Promise.resolve();
-    });
-    expect(deleteSignature).toHaveBeenCalledWith("saved-1");
-    expect(within(picker).getAllByRole("button", { name: "Delete saved signature" })).toHaveLength(1);
-
-    vi.mocked(deleteSignature).mockRejectedValueOnce(new Error("idb down"));
-    await act(async () => {
-      fireEvent.click(within(picker).getAllByRole("button", { name: "Delete saved signature" })[0]);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    await waitFor(() => expect(onNotice).toHaveBeenCalledWith("Could not delete that saved signature."));
-  });
-
-  it("routes from the picker to the studio via New signature, and cancels on Escape", async () => {
-    vi.mocked(listSignatures).mockResolvedValueOnce([savedTyped]);
-    const { stage, getByRole, queryByRole } = renderCanvas({ activeTool: "signature" });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    const picker = getByRole("dialog", { name: "Place signature" });
-    // A non-Escape key leaves the picker open.
-    fireEvent.keyDown(picker, { key: "a" });
-    expect(queryByRole("dialog", { name: "Place signature" })).toBeTruthy();
-    fireEvent.click(within(picker).getByRole("button", { name: "New signature" }));
-    expect(getByRole("dialog", { name: "Create signature" })).toBeTruthy();
-  });
-
-  it("closes the picker via Escape and via Cancel", async () => {
-    vi.mocked(listSignatures).mockResolvedValueOnce([savedTyped]);
-    const { stage, getByRole, queryByRole } = renderCanvas({ activeTool: "signature" });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    fireEvent.keyDown(getByRole("dialog", { name: "Place signature" }), { key: "Escape" });
-    expect(queryByRole("dialog", { name: "Place signature" })).toBeNull();
-
-    vi.mocked(listSignatures).mockResolvedValueOnce([savedTyped]);
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    fireEvent.click(within(getByRole("dialog", { name: "Place signature" })).getByRole("button", { name: "Cancel" }));
-    expect(queryByRole("dialog", { name: "Place signature" })).toBeNull();
   });
 });
 
@@ -2919,7 +2703,7 @@ describe("PdfCanvas - re-render resets", () => {
   });
 });
 
-describe("PdfCanvas - resizable image/signature handles", () => {
+describe("PdfCanvas - resizable image handles", () => {
   it("renders resize handles for an image operation (isResizableOperation fallthrough)", () => {
     const op: EditOperation = {
       id: "img-1", type: "image", pageIndex: 0, rect: { x: 100, y: 400, width: 80, height: 60 },

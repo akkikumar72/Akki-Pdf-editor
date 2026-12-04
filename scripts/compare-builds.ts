@@ -205,7 +205,7 @@ const scenarios: Scenario[] = [
       await r.cp("sample-loaded");
       await r.step("fit page", () => page.getByRole("button", { name: "Fit page", exact: true }).click());
       await r.cp("fit-page");
-      for (const destination of ["All tools", "Pages", "Annotate", "Sign", "History", "Export", "Help"]) {
+      for (const destination of ["All tools", "Pages", "Annotate", "History", "Export", "Help"]) {
         await r.step(`panel ${destination}`, () => panel(page, destination));
         await r.cp(`panel-${destination}`);
       }
@@ -362,18 +362,6 @@ const scenarios: Scenario[] = [
         await clickStage(page, 520, 500);
       });
       await r.cp("check-added");
-      await r.step("signature", async () => {
-        await panel(page, "Sign");
-        await tool(page, "signature");
-        await clickStage(page, 150, 470);
-      });
-      await r.cp("signature-modal");
-      await r.step("save signature", async () => {
-        const signature = page.getByRole("dialog", { name: "Create signature" });
-        await signature.getByPlaceholder("Your name").fill("Morgan Ellis");
-        await signature.getByRole("button", { name: "Save signature", exact: true }).click();
-      });
-      await r.cp("signature-added");
       await r.step("panel Export", () => panel(page, "Export"));
       await r.exportFile("objects.pdf", () => page.getByRole("button", { name: /Edited PDF Your document/ }).click());
     },
@@ -426,7 +414,7 @@ const scenarios: Scenario[] = [
       const { page } = r;
       await openBlank(r);
       await r.cp("blank-mobile");
-      for (const destination of ["All tools", "Pages", "Annotate", "Sign", "History", "Export", "Help"]) {
+      for (const destination of ["All tools", "Pages", "Annotate", "History", "Export", "Help"]) {
         await r.step(`panel ${destination}`, () => panel(page, destination));
         await r.cp(`mobile-panel-${destination}`);
         await r.step("collapse", () => page.getByRole("button", { name: "Collapse sidebar" }).click());

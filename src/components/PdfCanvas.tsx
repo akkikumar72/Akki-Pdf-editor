@@ -32,17 +32,10 @@ import {
 import { registerEmbeddedFont } from "../engine/fontRegistry";
 import { TOOL_BY_ID } from "../editor/toolRegistry";
 import { duplicateOperation as cloneOperation, translateOperation } from "../editor/selectionModel";
-import {
-  createSignatureOperation,
-  signaturePayloadFromDraft,
-  type SignatureDraft,
-} from "../editor/signaturePlacement";
 import { CanvasHintBanner } from "./CanvasHintBanner";
 import { InlineInputPopover, type PendingInputRequest } from "./InlineInputPopover";
 import { LinkPropertiesDialog, type LinkDialogRequest } from "./LinkPropertiesDialog";
 import { createLinkOperation } from "../editor/linkTarget";
-import { SignatureModal } from "./SignatureModal";
-import { SignaturePicker } from "./SignaturePicker";
 import { useTextPreview, useTextPreviewDispatch } from "../state/textPreviewContext";
 import { pdfPointToViewport, pdfRectToViewport, viewportPointToPdf, viewportRectToPdf } from "../utils/coordinates";
 import { sampleTextBackgroundColor, sampleTextColor, sampleTextFontWeight } from "../utils/canvasTextStyleSampling";
@@ -55,7 +48,6 @@ import {
   IMAGE_PLACEMENT_MAX,
   loadImageSize,
 } from "../utils/imageSizing";
-import { deleteSignature, listSignatures, saveSignature, type SavedSignature } from "../utils/storage";
 import { findNearbyTextRunForStyle, groupEditableTextRuns } from "../utils/textRunGrouping";
 import { annotationRectsForClick, annotationRectsForMarquee } from "../utils/textSelection";
 import { viewportRectsOverlap } from "../utils/textMetrics";
@@ -228,11 +220,6 @@ export function PdfCanvas({
     height: number;
   } | null>(null);
   const [ghostPoint, setGhostPoint] = useState<PdfPoint | null>(null);
-  const [signatureRequest, setSignatureRequest] = useState<{
-    point: PdfPoint;
-    saved: SavedSignature[];
-    view: "chooser" | "modal";
-  } | null>(null);
   const [hintVisible, setHintVisible] = useState(false);
   const [moveModeOperationId, setMoveModeOperationId] = useState<string | undefined>();
   const [editingTextId, setEditingTextId] = useState<string | undefined>();
@@ -284,11 +271,10 @@ export function PdfCanvas({
     setEditingTextId(undefined);
     setSelectedSourceTextKey(undefined);
     // The popover's anchor is a viewport rect for the page/scale it opened at, so
-    // it goes stale the moment any of those change. Same for the signature
-    // picker's anchor and the image ghost's viewport position.
+    // it goes stale the moment any of those change. Same for the image
+    // ghost's viewport position.
     setPendingInput(null);
     setPendingLink(null);
-    setSignatureRequest(null);
     setPendingImage(null);
     setGhostPoint(null);
     setCropSelection(null);
@@ -301,7 +287,6 @@ export function PdfCanvas({
     if (activeTool !== "select") setSelectedSourceTextKey(undefined);
     setPendingInput(null);
     setPendingLink(null);
-    setSignatureRequest(null);
     setPendingImage(null);
     setGhostPoint(null);
     setCropSelection(null);
@@ -499,19 +484,6 @@ export function PdfCanvas({
     clickPoint?: { x: number; y: number },
     lineGesture?: { start: PdfPoint; current: PdfPoint },
   ) => {
-    if (activeTool === "signature") {
-      // The signature tool routes through the signature studio: saved
-      // signatures get a one-click picker, otherwise the modal opens directly.
-      const point = { x: viewportRect.left, y: viewportRect.top };
-      let saved: SavedSignature[] = [];
-      try {
-        saved = await listSignatures();
-      } catch {
-        saved = [];
-      }
-      setSignatureRequest({ point, saved, view: saved.length > 0 ? "chooser" : "modal" });
-      return;
-    }
     if (activeTool === "link") {
       // The link tool routes through the kind-aware properties dialog instead
       // of the generic inline popover.
@@ -634,13 +606,6 @@ export function PdfCanvas({
   const previewOperation = (operation: EditOperation): EditOperation => {
     if (operation.type !== "text" || textPreview?.id !== operation.id) return operation;
     return { ...operation, ...textPreview.patch };
-  };
-
-  const placeSignature = async (draft: SignatureDraft, point: PdfPoint) => {
-    const payload = await signaturePayloadFromDraft(draft);
-    const operation = createSignatureOperation({ payload, point, pageIndex, pageHeight, scale });
-    onOperationAdd(operation);
-    onOperationSelect([operation.id]);
   };
 
   const onImageToolClick = (point: { x: number; y: number }) => {
@@ -1329,28 +1294,6 @@ export function PdfCanvas({
             </div>
           ) : null}
 
-          {signatureRequest?.view === "chooser" ? (
-            <SignaturePicker
-              anchor={{ left: signatureRequest.point.x, top: signatureRequest.point.y, width: 1, height: 1 }}
-              pageWidth={pageWidth}
-              scale={scale}
-              signatures={signatureRequest.saved}
-              onCancel={() => setSignatureRequest(null)}
-              onChoose={(saved) => {
-                setSignatureRequest(null);
-                void placeSignature(saved, signatureRequest.point);
-              }}
-              onCreateNew={() => setSignatureRequest({ ...signatureRequest, view: "modal" })}
-              onDelete={(id) => {
-                void deleteSignature(id).catch(() => onNotice?.("Could not delete that saved signature."));
-                setSignatureRequest({
-                  ...signatureRequest,
-                  saved: signatureRequest.saved.filter((signature) => signature.id !== id),
-                });
-              }}
-            />
-          ) : null}
-
           <input
             ref={imageInputRef}
             type="file"
@@ -1396,22 +1339,6 @@ export function PdfCanvas({
           />
         </div>
       </div>
-
-      {signatureRequest?.view === "modal" ? (
-        <SignatureModal
-          onCancel={() => setSignatureRequest(null)}
-          onNotice={onNotice}
-          onSave={(draft, saveForReuse) => {
-            const point = signatureRequest.point;
-            setSignatureRequest(null);
-            if (saveForReuse) {
-              void saveSignature({ id: createId("sig"), createdAt: Date.now(), ...draft }).catch(() =>
-                onNotice?.("Could not save the signature for reuse."));
-            }
-            void placeSignature(draft, point);
-          }}
-        />
-      ) : null}
 
       {activeTool !== "select" && !editingTextId && !drag && !resize && !cropSelection && (hintVisible || draw || inkDraw || eraseDraw) ? (
         <CanvasHintBanner tool={activeTool} drawing={Boolean(draw || inkDraw || eraseDraw)} />

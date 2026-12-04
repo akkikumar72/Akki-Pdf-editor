@@ -50,9 +50,8 @@ describe("workspace sidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show all tools" }));
     open("Annotate");
     expect(screen.getByRole("button", { name: "Marker" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Stamp" })).toBeNull();
-    open("Sign");
-    expect(screen.getByRole("button", { name: "Signature" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Stamp" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Edit text" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Documents" }));
     expect(p.onHome).toHaveBeenCalledOnce();
   });

@@ -12,7 +12,6 @@ import {
   RectangleHorizontal,
   ScanText,
   Shapes,
-  Signature,
   Stamp,
   Strikethrough,
   Type,
@@ -21,7 +20,7 @@ import {
 } from "lucide-react";
 import type { EditorTool } from "../types/editor";
 
-export type ToolPlacement = "select" | "point" | "region" | "file" | "prompt" | "ink" | "crop" | "erase";
+export type ToolPlacement = "select" | "point" | "region" | "file" | "ink" | "crop" | "erase";
 
 export type ToolDefinition = {
   id: EditorTool;
@@ -46,7 +45,6 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
 
   { id: "image", label: "New image", icon: Image, placement: "file", description: "Place a local PNG or JPEG on the page." },
   { id: "stamp", label: "Stamp", icon: Stamp, placement: "point", description: "Add a labeled stamp with optional date formatting." },
-  { id: "signature", label: "Signature", icon: Signature, placement: "prompt", description: "Create or place a typed/drawn/image signature." },
 
   { id: "annotate-text", label: "Note", icon: MessageSquareText, placement: "point", description: "Add a text note annotation." },
   { id: "callout", label: "Callout", icon: MessageSquareText, placement: "region", description: "Draw a text box with a leader pointing to page content." },

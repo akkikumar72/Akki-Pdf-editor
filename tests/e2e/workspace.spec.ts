@@ -130,7 +130,7 @@ for (const width of [320, 375, 414, 768]) {
     await page.screenshot({ path: `artifacts/theme-review/home-${width}.png`, fullPage: true });
     await blank(page);
     await expect(page.getByRole("button", { name: "Download PDF", exact: true })).toBeInViewport({ ratio: 1 });
-    for (const destination of ["All tools", "Pages", "Annotate", "Sign", "History", "Export", "Help"]) {
+    for (const destination of ["All tools", "Pages", "Annotate", "History", "Export", "Help"]) {
       await panel(page, destination);
       await expect(page.getByRole("region", { name: `${destination} panel`, exact: true })).toBeVisible();
       const box = await page.locator(".workspace-panel").boundingBox();
@@ -155,7 +155,7 @@ for (const width of [320, 375, 414, 768]) {
   });
 }
 
-test("notes, stamps, signatures and local images create visible overlays", async ({ page }, testInfo) => {
+test("notes, stamps and local images create visible overlays", async ({ page }, testInfo) => {
   test.setTimeout(60_000);
   await blank(page);
   const canvas = page.locator(".page-stage canvas");
@@ -173,15 +173,6 @@ test("notes, stamps, signatures and local images create visible overlays", async
   await stamp.getByRole("button", { name: "Add stamp", exact: true }).click();
   await expect(page.locator(".operation--stamp")).toContainText("Reviewed");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await panel(page, "Sign");
-  await page.locator('[data-tool="signature"]').click();
-  await canvas.click({ position: { x: 150, y: 200 } });
-  const signature = page.getByRole("dialog", { name: "Create signature" });
-  await signature.getByPlaceholder("Your name").fill("Morgan Ellis");
-  await signature.getByRole("button", { name: "Save signature", exact: true }).click();
-  await expect(page.locator(".operation--signature")).toHaveCount(1);
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await panel(page, "All tools");
   await page.locator('[data-tool="image"]').click();
   const chooser = page.waitForEvent("filechooser");
   await canvas.click({ position: { x: 140, y: 180 } });
