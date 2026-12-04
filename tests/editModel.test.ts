@@ -293,18 +293,6 @@ describe("edit reducer", () => {
     expect(editReducer(added, { type: "translate", ids: [], dx: 5, dy: 5 })).toBe(added);
   });
 
-  it("moves operation forward and backward via z action", () => {
-    const second: TextOperation = { ...operation, id: "text_2" };
-    let state = editReducer(initialEditState, { type: "add", operation });
-    state = editReducer(state, { type: "add", operation: second });
-
-    const forward = editReducer(state, { type: "z", id: "text_1", direction: "forward" });
-    expect(forward.operations.map((op) => op.id)).toEqual(["text_2", "text_1"]);
-
-    const backward = editReducer(forward, { type: "z", id: "text_1", direction: "backward" });
-    expect(backward.operations.map((op) => op.id)).toEqual(["text_1", "text_2"]);
-  });
-
   it("undo with no past returns the same state", () => {
     expect(editReducer(initialEditState, { type: "undo" })).toBe(initialEditState);
   });
@@ -534,10 +522,9 @@ describe("edit reducer", () => {
     expect(shapeAdd.past[0].label).toBe("shape edit added");
   });
 
-  it("update of a missing operation uses the fallback label", () => {
-    // No operations present, so historyLabelForOperation receives undefined -> fallback
+  it("update of a missing operation changes nothing and leaves no empty undo step", () => {
     const updated = editReducer(initialEditState, { type: "update", id: "missing", patch: {} });
-    expect(updated.past[0].label).toBe("Update edit");
+    expect(updated).toBe(initialEditState);
   });
 
   it("add-many appends all operations as a single undo entry and selects the last", () => {
@@ -607,6 +594,32 @@ describe("edit reducer coalescing", () => {
     vi.setSystemTime(2_002_000); // > 1400ms later
     const second = editReducer(first, { type: "update", id: "text_1", patch: { text: "AB" } });
     expect(second.past).toHaveLength(3);
+  });
+
+  it("does not coalesce into a run that an undo interrupted", () => {
+    const second: TextOperation = { ...operation, id: "text_2" };
+    vi.setSystemTime(4_000_000);
+    let state = editReducer(initialEditState, { type: "reset", operations: [operation, second] });
+    state = editReducer(state, { type: "update", id: "text_1", patch: { text: "A" } });
+    vi.setSystemTime(4_000_100);
+    state = editReducer(state, { type: "update", id: "text_2", patch: { text: "B" } });
+    state = editReducer(state, { type: "undo" });
+    const beforeEdit = state.operations;
+    vi.setSystemTime(4_000_200);
+    state = editReducer(state, { type: "update", id: "text_1", patch: { text: "AA" } });
+    expect(editReducer(state, { type: "undo" }).operations).toBe(beforeEdit);
+  });
+
+  it("records no undo step for an action that changes nothing", () => {
+    const state = editReducer(initialEditState, { type: "reset", operations: [operation] });
+    expect(editReducer(state, { type: "update", id: "missing", patch: { opacity: 0.5 } })).toBe(state);
+    expect(editReducer(state, { type: "remove", id: "missing" })).toBe(state);
+  });
+
+  it("only selects operations that exist", () => {
+    const state = editReducer(initialEditState, { type: "reset", operations: [operation] });
+    expect(editReducer(state, { type: "select", ids: ["ghost", "text_1"] }).selectedIds).toEqual(["text_1"]);
+    expect(editReducer(state, { type: "select", ids: ["ghost"], additive: true }).selectedIds).toEqual([]);
   });
 
   it("does not coalesce updates with a different key", () => {

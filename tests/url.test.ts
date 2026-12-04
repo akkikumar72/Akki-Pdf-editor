@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSafeUrl, sanitizeEmailToMailto, sanitizeLinkTarget, sanitizeTel, sanitizeUrl } from "../src/utils/url";
+import { sanitizeEmailToMailto, sanitizeLinkTarget, sanitizeTel, sanitizeUrl } from "../src/utils/url";
 
 describe("sanitizeUrl", () => {
   it("accepts http, https, and mailto", () => {
@@ -29,11 +29,6 @@ describe("sanitizeUrl", () => {
   it("returns null when the candidate cannot be parsed as a URL", () => {
     // Matches the scheme regex (so it is not prefixed with https://) but is not a valid URL.
     expect(sanitizeUrl("http://")).toBeNull();
-  });
-
-  it("isSafeUrl mirrors sanitizeUrl", () => {
-    expect(isSafeUrl("https://example.com")).toBe(true);
-    expect(isSafeUrl("javascript:alert(1)")).toBe(false);
   });
 
   it("routes mailto through the strict email validator (no cc/bcc/body smuggling)", () => {
@@ -76,6 +71,19 @@ describe("sanitizeEmailToMailto", () => {
     expect(sanitizeEmailToMailto("victim@example.com?subject=Invoice&body=wire+funds")).toBeNull();
     expect(sanitizeEmailToMailto("victim@example.com?bcc=attacker%40evil.com")).toBeNull();
     expect(sanitizeEmailToMailto("mailto:victim@example.com?cc=attacker@evil.com")).toBeNull();
+  });
+
+  it("judges the percent-decoded address too, as a mail client reads it", () => {
+    expect(sanitizeEmailToMailto("victim@example.com%3Fbcc=attacker%40evil.com")).toBeNull();
+    expect(sanitizeEmailToMailto("victim@example.com%00")).toBeNull();
+    expect(sanitizeEmailToMailto("victim%40evil.com@example.com")).toBeNull();
+    expect(sanitizeEmailToMailto("broken%E0%A4%A@example.com")).toBeNull();
+    expect(sanitizeEmailToMailto("first.last%2Btag@example.com")).toBe("mailto:first.last%2Btag@example.com");
+  });
+
+  it("rejects raw control characters", () => {
+    expect(sanitizeEmailToMailto("vic\u0000tim@example.com")).toBeNull();
+    expect(sanitizeEmailToMailto("victim@exa\u0007mple.com")).toBeNull();
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { duplicateOperation, moveOperationZ } from "../src/editor/selectionModel";
+import { duplicateOperation } from "../src/editor/selectionModel";
 import type { AnnotationOperation, InkOperation, ShapeOperation, TextOperation } from "../src/types/editor";
 
 const baseOperation: TextOperation = {
@@ -163,31 +163,6 @@ describe("selection model", () => {
     // Shape (point-to-point delta) is unchanged.
     expect(copy.points[1].x - copy.points[0].x).toBe(ink.points[1].x - ink.points[0].x);
     expect(copy.points[1].y - copy.points[0].y).toBe(ink.points[1].y - ink.points[0].y);
-  });
-
-  it("moves operation z-order forward and backward", () => {
-    const operations = [
-      { ...baseOperation, id: "a" },
-      { ...baseOperation, id: "b" },
-      { ...baseOperation, id: "c" },
-    ];
-
-    expect(moveOperationZ(operations, "a", "forward").map((operation) => operation.id)).toEqual(["b", "a", "c"]);
-    expect(moveOperationZ(operations, "c", "backward").map((operation) => operation.id)).toEqual(["a", "c", "b"]);
-    expect(moveOperationZ(operations, "c", "forward")).toBe(operations);
-  });
-
-  it("is a no-op when moving the first operation backward", () => {
-    const operations = [
-      { ...baseOperation, id: "a" },
-      { ...baseOperation, id: "b" },
-    ];
-    expect(moveOperationZ(operations, "a", "backward")).toBe(operations);
-  });
-
-  it("returns the same list when the target id is not found", () => {
-    const operations = [{ ...baseOperation, id: "a" }];
-    expect(moveOperationZ(operations, "missing", "forward")).toBe(operations);
   });
 
   it("duplicates a non-ink, non-text operation without touching points or whiteout", () => {

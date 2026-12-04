@@ -181,6 +181,14 @@ function neutralizeFormula(cell: string) {
   return /^[\t\r\n]|^\s*[=+\-@]/.test(cell) ? `'${cell}` : cell;
 }
 
+/**
+ * Characters XML 1.0 forbids (most C0 controls, lone surrogates, U+FFFE and
+ * U+FFFF). PDF text extraction can yield them, and a single one makes the
+ * whole workbook unreadable. Stripped before formula neutralization, so a
+ * leading control character cannot hide a formula.
+ */
+const XML_INVALID_CHARACTERS = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;
+
 function xmlEscape(value: string) {
   return value
     .replace(/&/g, "&amp;")
@@ -205,7 +213,7 @@ function createWorkbookZip(rows: string[][]) {
   const sheetRows = rows.map((row, rowIndex) => {
     const cells = row.map((cell, columnIndex) => {
       const ref = `${columnName(columnIndex)}${rowIndex + 1}`;
-      return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(neutralizeFormula(cell))}</t></is></c>`;
+      return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(neutralizeFormula(cell.replace(XML_INVALID_CHARACTERS, "")))}</t></is></c>`;
     }).join("");
     return `<row r="${rowIndex + 1}">${cells}</row>`;
   }).join("");

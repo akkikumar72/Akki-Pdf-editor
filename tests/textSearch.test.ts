@@ -123,6 +123,16 @@ describe("findMatches with length-changing case folds", () => {
   });
 });
 
+describe("findMatches caching", () => {
+  it("returns the same matches when the same item list is searched again", () => {
+    const items = [item({ str: "Total total" }), item({ str: "TOTAL", rect: { x: 10, y: 600, width: 50, height: 12 } })];
+    const first = findMatches(items, "total");
+    expect(findMatches(items, "total")).toEqual(first);
+    expect(findMatches(items, "TOTAL", { matchCase: true })).toHaveLength(1);
+    expect(first).toHaveLength(3);
+  });
+});
+
 describe("searchableTextItems", () => {
   const isTextItemReplaced = (textItem: TextItem, operations: EditOperation[]) =>
     searchableTextItems([textItem], operations).length === 0;

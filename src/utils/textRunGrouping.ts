@@ -214,11 +214,57 @@ function mergeTextRun(items: TextItem[]): TextItem {
   };
 }
 
+/** Total order on numbers, with NaN after everything else. */
+function compareNumbers(a: number, b: number) {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  if (a === b) return 0;
+  return Number.isNaN(a) ? (Number.isNaN(b) ? 0 : 1) : -1;
+}
+
+const READING_LINE_TOLERANCE = 2;
+
+/**
+ * Reading order: page, then lines top to bottom (PDF y is bottom-anchored),
+ * then left to right. A sweep down each page starts a new line whenever an
+ * item's middle lies more than 2pt below the first item of the current line.
+ * Comparing items pairwise with that tolerance is not transitive (on a
+ * drifting baseline A~B and B~C by x while C>A by y), which made the order
+ * depend on input order. Ties keep input order.
+ */
+export function sortInReadingOrder<T extends TextItem>(items: readonly T[]): T[] {
+  const entries = items.map((item, index) => ({ item, index, midY: item.rect.y + item.rect.height / 2, line: 0 }));
+  entries.sort(
+    (a, b) =>
+      compareNumbers(a.item.pageIndex, b.item.pageIndex)
+      || compareNumbers(-a.midY, -b.midY)
+      || compareNumbers(a.item.rect.x, b.item.rect.x)
+      || a.index - b.index,
+  );
+  let line = 0;
+  let lineTop = Number.NaN;
+  let page = Number.NaN;
+  for (const entry of entries) {
+    if (!Object.is(entry.item.pageIndex, page) || !(lineTop - entry.midY <= READING_LINE_TOLERANCE)) {
+      line += 1;
+      lineTop = entry.midY;
+      page = entry.item.pageIndex;
+    }
+    entry.line = line;
+  }
+  return entries
+    .sort((a, b) => a.line - b.line || compareNumbers(a.item.rect.x, b.item.rect.x) || a.index - b.index)
+    .map((entry) => entry.item);
+}
+
+/**
+ * Merges extracted items into editable line runs. Expects extraction output,
+ * which `collapseSupersededPaintRuns` has already filtered once: that filter
+ * is order-dependent and not idempotent, so a second pass here could hide
+ * text that Find and the data exports still treat as visible.
+ */
 export function groupEditableTextRuns(items: TextItem[]) {
-  const sorted = collapseSupersededPaintRuns(items).sort((a, b) => {
-    const lineDelta = (b.rect.y + b.rect.height / 2) - (a.rect.y + a.rect.height / 2);
-    return Math.abs(lineDelta) > 2 ? lineDelta : a.rect.x - b.rect.x;
-  });
+  const sorted = sortInReadingOrder(items);
   const runs: TextItem[] = [];
   let current: TextItem[] = [];
 
