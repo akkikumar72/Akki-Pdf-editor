@@ -30,22 +30,25 @@ What changed:
 Every optimised function has an equivalence property test against a frozen
 copy of the original (`tests/properties/equivalence.property.test.ts`).
 
-## Page load
+## Page load and bundle
 
-| Landing page (`/`) | Before | After |
+Production builds (`bun run build`), all JavaScript and CSS the app can load:
+
+| | `main` | This branch |
 |---|---:|---:|
-| JavaScript, gzip | 779 kB | 74 kB (**10.5× less**) |
-| JavaScript, raw (parse and compile) | 2,020 kB | 227 kB (8.9× less) |
-| CSS, gzip | 27.2 kB | 18.2 kB (1.5× less) |
-| CSS, raw | 160.6 kB | 100.9 kB |
-| Chunks | 1 | entry + lazy editor, engine and pricing chunks |
+| JavaScript, gzip | 772 kB, one chunk | 391 kB (**−49%**), of which the start page loads 73 kB |
+| JavaScript, raw | 2,020 kB | 1,129 kB (−44%) |
+| CSS, gzip | 27.3 kB | 15.0 kB (−45%) |
+| Production packages in the licence notices | 98 | 25 |
 
-The editor route, the PDF engine (pdf-lib, fontkit, PDF.js) and the pricing
-pages now load on demand. The landing page prefetches the editor and engine
-chunks one second after it settles, so opening a PDF does not wait on the
-network. Stylesheets stay in the entry bundle in their original order:
-lazy-loading `pricing.css` put it after `app.css` and changed which rule won
-ties, which the build comparison below caught.
+The editor route and the PDF engine (pdf-lib, PDF.js) load on demand, so the
+start page needs 73 kB instead of 772 kB. The start page prefetches the editor
+and engine chunks one second after it settles, so opening a PDF does not wait
+on the network. Removing features dropped react-select (and its styling
+packages), fflate and perfect-freehand from the bundle, and fontkit to a
+test-only dependency. Stylesheets stay in the entry bundle in their original
+order: lazy-loading a stylesheet moves it after `app.css` and changes which
+rule wins ties.
 
 ## Large documents in the browser
 
@@ -56,13 +59,16 @@ editor is idle again. Production builds of `main` and this branch, medians of
 
 | Action | 200 pages: main → branch | 500 pages | 1,000 pages |
 |---|---:|---:|---:|
-| Open | 470 → 280 ms | 1,701 → 478 ms | 4,366 → 869 ms (**5×**) |
-| Rotate page | 759 → 29 ms | 2,547 → 73 ms | 6,578 → 163 ms (**40×**) |
-| Add page | 742 → 38 ms | 2,512 → 129 ms | 6,639 → 263 ms (**25×**) |
-| Delete page | 755 → 31 ms | 2,581 → 73 ms | 6,574 → 171 ms (**38×**) |
-| Undo a page edit | 656 → 57 ms | 2,288 → 63 ms | 6,090 → 163 ms (**37×**) |
-| Main thread blocked while opening | 98 → 0 ms | 1,052 → 0 ms | 3,293 → 0 ms |
-| Main thread blocked, rotate with the page rail open | 795 → 0 ms | 4,770 → 0 ms | 2,235 → 0 ms |
+| Open | 471 → 266 ms | 1,629 → 425 ms | 4,366–5,421 → 807 ms (**5–7×**) |
+| Rotate page | 723 → 30 ms | 2,432 → 81 ms | 7,115 → 173 ms (**41×**) |
+| Add page | 709 → 39 ms | 2,435 → 112 ms | 7,064 → 255 ms (**28×**) |
+| Delete page | 714 → 32 ms | 2,454 → 80 ms | 7,059 → 163 ms (**43×**) |
+| Undo a page edit | 614 → 64 ms | 2,181 → 79 ms | 6,799 → 162 ms (**42×**) |
+| Main thread blocked while opening | 110 → 0 ms | 1,022 → 0 ms | 4,395 → 0 ms |
+| Main thread blocked, rotate with the page rail open | 672 → 0 ms | 4,680 → 0 ms | 1,380 → 0 ms |
+
+`main`'s times vary by about 25% between runs (two 1,000-page opens took
+4,366 and 5,421 ms); the branch's stay within a few percent.
 
 What changed:
 
@@ -82,43 +88,59 @@ What changed:
   "sendWithPromise" crash). Thumbnails are virtualised and each revision gets
   its own keyed Document.
 - **Opening skips repeated font loads.** Extraction loaded every page's
-  operator list only to read its fonts' metadata. Fonts are document-wide,
-  so a page whose fonts are already loaded skips it: about 1,100 → 860 ms on
-  the 1,000-page open.
+  operator list only to read its fonts' names. Fonts are document-wide, so a
+  page whose fonts are already loaded skips it: about 1,100 → 860 ms on the
+  1,000-page open. Extraction also no longer asks PDF.js to keep every
+  embedded font program in memory.
 
 These numbers are bounded by PDF.js parsing in its worker and pdf-lib
 re-serialising the file, which this branch did not change.
 
 ## Test suite
 
-| Command | Before (1,274 tests) | After, same tests | After (1,364 tests) |
-|---|---:|---:|---:|
-| `bun run test:coverage` | 10.2 s | 4.5 s | 6.3 s |
-| `bun run test` | 4.7 s | 3.7 s | 4.9 s |
+| Command | `main` (1,274 tests) | This branch (1,068 tests) |
+|---|---:|---:|
+| `bun run test:coverage` | 10.2 s | 5.2 s |
+| `bun run test` | 4.7 s | 4.1 s |
 
 Most of the time went to booting jsdom for every file. Pure-logic suites now
-run in plain Node (see `vitest.config.ts`). The time saved there now pays for
-the 90 new property tests, which run thousands of generated cases.
+run in plain Node (see `vitest.config.ts`). The branch has fewer tests because
+the removed features took about 350 with them, and adds property tests, Z3
+proofs and real-browser properties, which run thousands of generated cases.
 
-## Nothing else changed
+## What changed for users, and what did not
 
-`scripts/compare-builds.ts` drove both builds (main and this branch) through 120
-checkpoints in 7 journeys: landing and pricing pages (desktop and mobile), the
-sample invoice with every panel and all 34 tools, source-text editing, adding
-and dragging text, Find & Replace, undo/redo, history, every drawing,
-annotation, stamp, link, signature and form tool, select/resize/marquee,
-erasing, page add/rotate/delete, zoom, crop and undo, session restore after a
-reload, and the mobile editor. At each checkpoint it compared the screenshot
-pixels, the accessibility tree, every visible element's position and size
-(to 0.01px) and its colour, opacity, background, font, transform, filter,
-border, shadow, outline, stroke and fill.
+`scripts/compare-builds.ts` drives both builds through the same journeys:
+the start page (desktop and mobile), the sample invoice with every panel and
+every tool, source-text editing, adding and dragging text, undo/redo,
+history, every drawing, annotation, stamp and link tool,
+select/resize/marquee, erasing, page add/rotate/delete, zoom, crop and undo,
+session restore after a reload, and the mobile editor. At each checkpoint it
+compares the screenshot pixels, the accessibility tree, and every visible
+element's position and size (to 0.01px) with its colour, font, transform and
+other key styles.
 
-Result: 119 of 120 checkpoints identical, and all 9 exported files (PDF, TXT,
-CSV, XLSX) identical in content. The one difference is a single anti-aliased
-pixel on the delete-page icon, with identical layout and styles. No console
-errors on either build. Runs of main against itself showed the same rare
-flakes as main against the branch, all from timing (late font loads, clicks
-before a re-render settled), and none reproduced on a rerun.
+Before any feature was removed: 119 of 120 checkpoints identical (the one
+difference was one anti-aliased pixel), and all 9 exported files identical.
+
+After removing seven features, the comparison runs with
+`COMPARE_HIDE=".app-header, .workspace-nav"`, which hides the header and the
+sidebar's panel buttons on both builds, because both lost controls on
+purpose. Result:
+
+- **Identical to main:** all three exported PDFs; the page, zoom, crop and
+  reload screens pixel for pixel; every drawing, shape, annotation, link and
+  selection screen except the 93 px at the bottom of the All-tools list,
+  which now ends with "Stamps & marks" instead of the signature and form
+  tools.
+- **Different, intended:** the start page copy (no Support links, "Stamp &
+  mark" instead of "Sign & fill", "Export your PDF"); the Annotate panel
+  (it now holds stamps and marks); the Export panel (PDF only); Help (no
+  Find shortcut); edited text, which renders in the catalog font the picker
+  shows instead of the PDF's own font; the inline toolbar's font picker,
+  now a plain select of the same width.
+
+No console errors on either build.
 
 ## Not faster
 
