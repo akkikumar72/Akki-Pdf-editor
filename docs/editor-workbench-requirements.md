@@ -15,7 +15,7 @@ validated application behavior.
 2. The secondary toolbar exposes only controls relevant to the active tool or
    current selection.
 3. Page gestures are predictable:
-   - Click to place text, marks, stamps, images, and form controls.
+   - Click to place text, marks, stamps, and images.
    - Drag to create regions, shapes, callouts, links, and freehand strokes.
    - Select source text before entering inline edit mode.
 4. Selection always has visible bounds and appropriate handles.
@@ -96,7 +96,7 @@ validated application behavior.
 - Contextual controls remain accessible at narrow viewport widths.
 - Controls have stable accessible names, keyboard focus order, and menu-expanded
   state.
-- A saved and reopened PDF preserves visible edits, targets, form metadata, crop
+- A saved and reopened PDF preserves visible edits, targets, crop
   boxes, and annotation geometry.
 - Exported documents are checked in multiple independent desktop and browser PDF
   readers before cross-reader fidelity is considered complete.
