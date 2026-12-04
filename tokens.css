@@ -20,7 +20,6 @@
   --color-accent-cast: oklch(40% 0.115 28 / 0.12);
   --color-focus: oklch(44% 0.15 28);
   --color-shadow: oklch(24% 0.022 30 / 0.12);
-  --color-shadow-soft: oklch(24% 0.022 30 / 0.045);
   --color-rail: oklch(27% 0.025 30);
   --color-rail-ink: oklch(95% 0.025 50);
   --color-rail-muted: oklch(79% 0.035 45);
@@ -33,7 +32,6 @@
   --color-btn-ghost-border: var(--color-rule-2);
   --font-display: "Playfair Display", Georgia, ui-serif, serif;
   --font-ui: Geist, ui-sans-serif, system-ui, sans-serif;
-  --font-body: var(--font-ui);
   --font-wordmark: var(--font-display);
   --font-mono: "Geist Mono", ui-monospace, monospace;
   --radius-xs: 2px;
