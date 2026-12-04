@@ -1,4 +1,4 @@
-// Every fixed data-export and Find bug, restated as a property over all inputs.
+// Every fixed data-export bug, restated as a property over all inputs.
 // Each `describe` names the bug and the commit(s) that fixed it; see
 // docs/property-tests.md for the full catalogue.
 import fc from "fast-check";
@@ -6,13 +6,7 @@ import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { ExportPipeline } from "../../src/engine/exportPipeline";
 import type { PdfRect, TextItem, TextOperation, WhiteoutOperation } from "../../src/types/editor";
-import {
-  findMatches,
-  isTextRectSignificantlyCovered,
-  replaceAllOccurrences,
-  replacementCoverRect,
-  searchableTextItems,
-} from "../../src/utils/textSearch";
+import { isTextRectSignificantlyCovered, replacementCoverRect } from "../../src/utils/textSearch";
 import { positive, rect, textOperation } from "./arbitraries";
 
 const pipeline = new ExportPipeline();
@@ -135,14 +129,13 @@ describe("export-zero-area 2dafdba", () => {
 });
 
 describe("manual-whiteout-leak e9a7d80", () => {
-  it("a whiteout text op without a source rect hides the originals under its own rect from exports and Find", () => {
+  it("a whiteout text op without a source rect hides the originals under its own rect from exports", () => {
     fc.assert(
       fc.property(textOperation, fc.nat(1000), (generated, n) => {
         const operation: TextOperation = { ...generated, pageIndex: 0, whiteout: true, sourceCoverRect: undefined, text: "" };
         expect(replacementCoverRect(operation)).toEqual(operation.rect);
         const hidden: TextItem = { str: `HIDDEN${n}`, pageIndex: 0, rect: operation.rect };
         expect(pipeline.toText([hidden], [operation])).not.toContain(`HIDDEN${n}`);
-        expect(searchableTextItems([hidden], [operation])).toEqual([]);
       }),
     );
   });
@@ -197,40 +190,6 @@ describe("find-narrow-cover c899419", () => {
       fc.property(rect, rect, positive, positive, (item, cover, grow, shift) => {
         const bigger = { x: cover.x - shift, y: cover.y - shift, width: cover.width + shift + grow, height: cover.height + shift + grow };
         if (isTextRectSignificantlyCovered(item, cover)) expect(isTextRectSignificantlyCovered(item, bigger)).toBe(true);
-      }),
-    );
-  });
-});
-
-describe("find-case-fold e9a7d80 (Turkish İ)", () => {
-  const tricky = fc.string({
-    unit: fc.constantFrom("İ", "i", "I", "ı", "ß", "ẞ", "Σ", "σ", "ς", "ﬃ", "a", "A", " ", "é", "É", "😀"),
-    maxLength: 12,
-  });
-  const fold = (value: string) => [...value].map((char) => (char.toLowerCase().length === char.length ? char.toLowerCase() : char)).join("");
-
-  it("every match is an in-bounds slice of the original string that folds to the query", () => {
-    fc.assert(
-      fc.property(tricky, tricky.filter((query) => query.length > 0), fc.boolean(), (str, query, matchCase) => {
-        const item: TextItem = { str, pageIndex: 0, rect: { x: 0, y: 0, width: 100, height: 10 } };
-        for (const match of findMatches([item], query, { matchCase })) {
-          expect(0 <= match.startIndex && match.startIndex < match.endIndex && match.endIndex <= str.length).toBe(true);
-          expect(match.endIndex - match.startIndex).toBe(query.length);
-          const slice = str.slice(match.startIndex, match.endIndex);
-          expect(matchCase ? slice : fold(slice)).toBe(matchCase ? query : fold(query));
-        }
-      }),
-    );
-  });
-
-  it("Replace All changes the length by exactly (|replacement| - |query|) per match", () => {
-    fc.assert(
-      fc.property(tricky, tricky.filter((query) => query.length > 0), fc.string({ maxLength: 4 }), fc.boolean(), (str, query, replacement, matchCase) => {
-        const item: TextItem = { str, pageIndex: 0, rect: { x: 0, y: 0, width: 100, height: 10 } };
-        const count = findMatches([item], query, { matchCase }).length;
-        expect(replaceAllOccurrences(str, query, replacement, { matchCase }).length).toBe(
-          str.length + count * (replacement.length - query.length),
-        );
       }),
     );
   });

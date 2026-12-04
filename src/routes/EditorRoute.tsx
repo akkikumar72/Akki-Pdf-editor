@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { WorkbenchSidebar } from "../components/WorkbenchSidebar";
 import { AppShell } from "../components/AppShell";
-import { FindReplaceDialog, type SearchHighlight } from "../components/FindReplaceDialog";
 import { Inspector } from "../components/Inspector";
 import { PageRail } from "../components/PageRail";
 import { PdfCanvas } from "../components/PdfCanvas";
@@ -17,9 +16,7 @@ export function EditorRoute() {
   const editor = useEditor();
   const navigate = useNavigate();
   const [restoreChecked, setRestoreChecked] = useState(false);
-  const [findReplaceOpen, setFindReplaceOpen] = useState(false);
   const [propertiesOpen, setPropertiesOpen] = useState(false);
-  const [searchHighlight, setSearchHighlight] = useState<SearchHighlight | null>(null);
   const [movingCount, setMovingCount] = useState(0);
   const { document, editState, isBusy, redo, restoreLatestSession, undo } = editor;
 
@@ -103,21 +100,6 @@ export function EditorRoute() {
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [closeProperties, propertiesOpen]);
 
-  const closeFindReplace = useCallback(() => {
-    setFindReplaceOpen(false);
-    setSearchHighlight(null);
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "f") return;
-      event.preventDefault();
-      setFindReplaceOpen(true);
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
-
   useEffect(() => {
     const handleHistoryShortcut = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !document || isBusy) return;
@@ -182,7 +164,6 @@ export function EditorRoute() {
           documentName={document.name}
           historyEntries={editState.past}
           onExport={editor.runExport}
-          onFindReplace={() => setFindReplaceOpen(true)}
           onHome={() => {
             navigate("/");
             void editor.returnHome();
@@ -218,7 +199,6 @@ export function EditorRoute() {
             void editor.returnHome();
           }}
           onToolChange={handleToolChange}
-          onFind={() => setFindReplaceOpen(true)}
           onInsertPage={editor.insertPageAfter}
           onDeletePage={editor.deleteCurrentPage}
           onRotatePage={editor.rotateCurrentPage}
@@ -300,22 +280,10 @@ export function EditorRoute() {
         pageSize={editor.pageSizes[editor.pageIndex]}
         rotation={editor.rotation}
         scale={editor.scale}
-        searchHighlight={searchHighlight}
         selectedIds={editState.selectedIds}
         stageRef={editor.pageStageRef}
         textItems={editor.pageTextItems}
       />
-      {findReplaceOpen && !isBusy ? (
-        <FindReplaceDialog
-          textItems={editor.textItems}
-          operations={editState.operations}
-          pageSizes={editor.pageSizes}
-          onAddOperations={editor.addOperations}
-          onHighlight={setSearchHighlight}
-          onPageChange={editor.setPageIndex}
-          onClose={closeFindReplace}
-        />
-      ) : null}
     </AppShell>
   );
 }

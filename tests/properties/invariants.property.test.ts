@@ -25,7 +25,7 @@ import {
 import { safeBaseName } from "../../src/utils/download";
 import { formatStampDate } from "../../src/utils/stampDate";
 import { collapseSupersededPaintRuns, groupEditableTextRuns, sortInReadingOrder } from "../../src/utils/textRunGrouping";
-import { isTextRectSignificantlyCovered, replaceAllOccurrences } from "../../src/utils/textSearch";
+import { isTextRectSignificantlyCovered } from "../../src/utils/textSearch";
 import { sanitizeEmailToMailto, sanitizeLinkTarget, sanitizeTel, sanitizeUrl } from "../../src/utils/url";
 import { referenceCompareReadingOrder } from "./reference/readingOrder";
 import { operation, operations, pageLinkOperation, point, positive, record, rect, scaleArb, textItems } from "./arbitraries";
@@ -424,16 +424,6 @@ describe("INV-17 cover significance is monotone in overlap", () => {
       fc.property(rect, positive, positive, (item, pad, gap) => {
         expect(isTextRectSignificantlyCovered(item, { x: item.x - pad, y: item.y - pad, width: item.width + 2 * pad, height: item.height + 2 * pad })).toBe(true);
         expect(isTextRectSignificantlyCovered(item, { x: item.x + item.width + gap, y: item.y, width: item.width, height: item.height })).toBe(false);
-      }),
-    );
-  });
-});
-
-describe("INV-18 case-sensitive Replace All is String#split/join", () => {
-  it("matches the platform's own non-overlapping left-to-right replacement", () => {
-    fc.assert(
-      fc.property(fc.string({ maxLength: 16 }), fc.string({ minLength: 1, maxLength: 3 }), fc.string({ maxLength: 3 }), (text, query, replacement) => {
-        expect(replaceAllOccurrences(text, query, replacement, { matchCase: true })).toBe(text.split(query).join(replacement));
       }),
     );
   });

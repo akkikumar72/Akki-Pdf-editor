@@ -2593,28 +2593,6 @@ describe("PdfCanvas - text-snapped annotations", () => {
   });
 });
 
-describe("PdfCanvas - search match highlight", () => {
-  it("renders the pink match flag when the highlight targets the current page", () => {
-    const { container } = renderCanvas({
-      searchHighlight: { pageIndex: 0, rect: { x: 100, y: 700, width: 50, height: 14 } },
-    });
-    const flag = container.querySelector(".search-match-highlight") as HTMLElement;
-    expect(flag).toBeTruthy();
-    // pdfRectToViewport at scale 1: top = 792 - 700 - 14 = 78
-    expect(flag.style.left).toBe("100px");
-    expect(flag.style.top).toBe("78px");
-    expect(flag.style.width).toBe("50px");
-    expect(flag.style.height).toBe("14px");
-  });
-
-  it("hides the flag when the highlight belongs to another page", () => {
-    const { container } = renderCanvas({
-      searchHighlight: { pageIndex: 2, rect: { x: 100, y: 700, width: 50, height: 14 } },
-    });
-    expect(container.querySelector(".search-match-highlight")).toBeNull();
-  });
-});
-
 describe("PdfCanvas - resize interactions", () => {
   it("resizing from the SE handle updates the rect", () => {
     const op = shapeOp();

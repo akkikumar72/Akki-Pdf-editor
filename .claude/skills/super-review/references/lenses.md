@@ -9,10 +9,9 @@ they encode invariants from AGENTS.md and bugs this codebase has actually had.
 Whiteout masks and `text` ops with `whiteout: true` are redactions, not decorations.
 Read `src/engine/operationWriters.ts` (`writeText`, `writeWhiteoutMask`) and
 `src/engine/pdfEngine.ts` (`savePdf` error handling), plus the data-export mirror in
-`src/engine/exportPipeline.ts` (`effectiveTextItems`) and the Find mirror in
-`src/utils/textSearch.ts` (`isTextItemReplaced`).
+`src/engine/exportPipeline.ts` (`effectiveTextItems`).
 Violations: a mask drawn at less than opacity 1; a mask skipped on error while the export
-still downloads; the three mirrors disagreeing on the mask anchor
+still downloads; the two mirrors disagreeing on the mask anchor
 (`sourceCoverRect ?? (whiteout ? rect : none)`); TXT/CSV/XLSX emitting text the PDF masks.
 
 ### Operation-dispatch lockstep

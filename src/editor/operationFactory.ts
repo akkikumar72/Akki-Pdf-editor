@@ -8,14 +8,12 @@ import type {
   PdfRect,
   RedactionOperation,
   TextItem,
-  TextOperation,
   ViewportRect,
 } from "../types/editor";
-import { pdfRectToViewport, viewportRectToPdf } from "../utils/coordinates";
+import { viewportRectToPdf } from "../utils/coordinates";
 import { padReplacementCoverRect } from "../utils/textMetrics";
 import { createId } from "../utils/ids";
 import { formatStampDate, stampDateStyleOptions, type StampDateStyle } from "../utils/stampDate";
-import type { TextMatch } from "../utils/textSearch";
 import { toolLabel } from "./toolRegistry";
 
 /** A single text/textarea/select field to collect through an inline input popover before creating an operation. */
@@ -147,33 +145,6 @@ export function describeInlineInput(activeTool: EditorTool, operations: EditOper
     };
   }
   return null;
-}
-
-/**
- * Builds a replacement `text` operation (whiteout mask + editable overlay) for an
- * existing PDF text item whose content becomes `replacedText`. Reuses the
- * factory's sourceTextItem branch so the mask/baseline/font math stays in one
- * place; `scale: 1` makes the viewport round-trip lossless. Off-canvas callers
- * (e.g. the Find & Replace dialog) have no style sampling, so the mask falls
- * back to white and the item's detected font drives the styling.
- */
-export function createTextItemReplacementOperation(item: TextItem, replacedText: string, pageHeight: number): TextOperation {
-  const [operation] = createOperationsForTool({
-    activeTool: "text",
-    viewportRect: pdfRectToViewport(item.rect, pageHeight, 1),
-    pageHeight,
-    pageIndex: item.pageIndex,
-    scale: 1,
-    sourceTextItem: { ...item, str: replacedText },
-  });
-  return operation as TextOperation;
-}
-
-/** Replacement operation for a single find match: the whole item's text with just that occurrence substituted. */
-export function createReplacementOperation(match: TextMatch, replacement: string, pageHeight: number): TextOperation {
-  const replacedText =
-    match.item.str.slice(0, match.startIndex) + replacement + match.item.str.slice(match.endIndex);
-  return createTextItemReplacementOperation(match.item, replacedText, pageHeight);
 }
 
 /**

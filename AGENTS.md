@@ -74,7 +74,7 @@ browser; edits are modeled as overlay operations and only written into PDF bytes
 - Reading order goes through `sortInReadingOrder` (`src/utils/textRunGrouping.ts`). Never sort text with
   a pairwise "within N pt" comparator: it is not transitive.
 - `collapseSupersededPaintRuns` runs once, at extraction. It is not idempotent, so consumers
-  (`groupEditableTextRuns`, Find, exports) take its output as is.
+  (`groupEditableTextRuns`, exports) take its output as is.
 - Page insert/delete renumber every page reference, including internal link targets
   (`src/editor/pageOperations.ts`).
 - The reducer's `commit` returns the state unchanged when nothing changed, so no undo step is empty.

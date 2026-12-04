@@ -15,7 +15,7 @@ properties in Chromium.
 The geometry fixes below marked "Z3" are also proved for every real input
 in `tests/proofs/invariants.proof.test.ts` (see `docs/invariants.md`).
 
-## Data export and Find — `regressions.export.property.test.ts`
+## Data export — `regressions.export.property.test.ts`
 
 | Bug | Fix | Property |
 |---|---|---|
@@ -24,10 +24,9 @@ in `tests/proofs/invariants.proof.test.ts` (see `docs/invariants.md`).
 | csv-formula-ws | e9a7d80 | (same property; inputs include leading spaces and NBSP) |
 | export-edit-aware | 2dafdba | A replacement covering a source run exports its own text, never the original |
 | export-zero-area | 2dafdba | A zero-area run is never counted as covered |
-| manual-whiteout-leak | e9a7d80 | A whiteout text op without a source rect hides the originals under its rect from exports and Find |
+| manual-whiteout-leak | e9a7d80 | A whiteout text op without a source rect hides the originals under its rect from exports |
 | later-cover-hides-added | c899419 | Added text is hidden by a later whiteout and kept when the whiteout came first |
 | find-narrow-cover | c899419 | A cover smaller than half the run never hides it; growing a cover never un-hides a run |
-| find-case-fold | e9a7d80 | Every match is an in-bounds slice that folds to the query; Replace All changes length by exactly (\|r\| − \|q\|) per match |
 | row-grouping-first-match | e9a7d80 | Binary-search row grouping equals the original first-match scan (`equivalence.property.test.ts`) |
 
 ## PDF writers — `regressions.writers.property.test.ts`
@@ -182,3 +181,4 @@ These features were removed on this branch, so their properties went with
 them:
 
 - Pricing and Polar checkout: checkout-link guard (8716862), pricing-copy (7b20a7f).
+- Find and replace: find-case-fold (e9a7d80), and the Find half of manual-whiteout-leak.

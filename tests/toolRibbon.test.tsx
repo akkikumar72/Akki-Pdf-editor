@@ -15,7 +15,6 @@ function makeProps(overrides: Partial<React.ComponentProps<typeof ToolRibbon>> =
     onExport: vi.fn(),
     onFit: vi.fn(),
     onDeletePage: vi.fn(),
-    onFindReplace: vi.fn(),
     onHome: vi.fn(),
     onInsertPage: vi.fn(),
     onRedo: vi.fn(),
@@ -70,13 +69,6 @@ describe("ToolRibbon", () => {
     expect(props.onInsertPage).toHaveBeenCalled();
     fireEvent.click(screen.getByTitle("Delete current page"));
     expect(props.onDeletePage).toHaveBeenCalled();
-  });
-
-  it("fires onFindReplace from the Find & replace button", () => {
-    const props = makeProps();
-    render(<ToolRibbon {...props} />);
-    fireEvent.click(screen.getByTitle("Find & replace"));
-    expect(props.onFindReplace).toHaveBeenCalled();
   });
 
   it("fires undo/redo/remove when enabled", () => {
