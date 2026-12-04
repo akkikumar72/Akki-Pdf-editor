@@ -19,7 +19,6 @@ type ToolRibbonStubProps = {
   canUndo: boolean;
   canRedo: boolean;
   disabled: boolean;
-  activeTool: EditorTool;
   scale: number;
   documentName: string;
   onFindReplace: () => void;
@@ -32,7 +31,6 @@ type ToolRibbonStubProps = {
   onRotate: () => void;
   onRotatePage: () => void;
   onRestoreHistory: (id: string) => void;
-  onToolChange: (tool: EditorTool) => void;
   onExport: (format: ExportFormat) => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -118,7 +116,6 @@ vi.mock("../src/components/ToolRibbon", () => ({
       <span data-testid="canUndo">{String(props.canUndo)}</span>
       <span data-testid="canRedo">{String(props.canRedo)}</span>
       <span data-testid="disabled">{String(props.disabled)}</span>
-      <span data-testid="activeTool">{props.activeTool}</span>
       <span data-testid="scale">{props.scale}</span>
       <span data-testid="toolbar-document-name">{props.documentName}</span>
       <button onClick={props.onHome}>home</button>
@@ -130,9 +127,6 @@ vi.mock("../src/components/ToolRibbon", () => ({
       <button onClick={props.onRotate}>rotate</button>
       <button onClick={props.onRotatePage}>rotate-page</button>
       <button onClick={() => props.onRestoreHistory("h1")}>restore-history</button>
-      <button onClick={() => props.onToolChange("text")}>tool-change</button>
-      <button onClick={() => props.onToolChange("mark-cross")}>cross-tool</button>
-      <button onClick={() => props.onToolChange("crop")}>crop-tool</button>
       <button onClick={() => props.onExport("pdf")}>export</button>
       <button onClick={props.onZoomIn}>zoom-in</button>
       <button onClick={props.onZoomOut}>zoom-out</button>
@@ -253,12 +247,15 @@ function makeController(overrides: Partial<EditorController> = {}): EditorContro
     replaceOperations: vi.fn(),
     translateOperations: vi.fn(),
     duplicateSelected: vi.fn(),
-    selectedOperations: [],
     updateOperation: vi.fn(),
     undo: vi.fn(async () => undefined),
     redo: vi.fn(async () => undefined),
     ...overrides,
   } as unknown as EditorController;
+}
+
+function clickSidebarTool(tool: EditorTool) {
+  fireEvent.click(document.querySelector(`.workspace-tool-grid [data-tool="${tool}"]`) as HTMLElement);
 }
 
 function renderRoute(controller: EditorController) {
@@ -394,7 +391,7 @@ describe("EditorRoute - with document", () => {
     expect(controller.rotateCurrentPage).toHaveBeenCalled();
     fireEvent.click(screen.getByText("restore-history"));
     expect(controller.restoreHistoryEntry).toHaveBeenCalledWith("h1");
-    fireEvent.click(screen.getByText("tool-change"));
+    clickSidebarTool("text");
     expect(controller.setActiveTool).toHaveBeenCalledWith("text");
     fireEvent.click(screen.getByText("export"));
     expect(controller.runExport).toHaveBeenCalledWith("pdf");
@@ -404,7 +401,7 @@ describe("EditorRoute - with document", () => {
     const controller = makeController({ scale: 1 });
     renderRoute(controller);
 
-    fireEvent.click(screen.getByText("cross-tool"));
+    clickSidebarTool("mark-cross");
 
     expect(controller.addOperation).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -422,7 +419,7 @@ describe("EditorRoute - with document", () => {
     const controller = makeController({ pageSizes: [] });
     renderRoute(controller);
 
-    fireEvent.click(screen.getByText("cross-tool"));
+    clickSidebarTool("mark-cross");
 
     expect(controller.addOperation).not.toHaveBeenCalled();
     expect(controller.setActiveTool).not.toHaveBeenCalled();
@@ -433,7 +430,7 @@ describe("EditorRoute - with document", () => {
     const controller = makeController({ rotation: 90 });
     renderRoute(controller);
 
-    fireEvent.click(screen.getByText("crop-tool"));
+    clickSidebarTool("crop");
 
     expect(controller.setRotation).toHaveBeenCalledWith(0);
     expect(controller.setActiveTool).toHaveBeenCalledWith("crop");

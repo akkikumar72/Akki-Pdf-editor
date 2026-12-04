@@ -1,23 +1,17 @@
 import { Bold, ChevronDown, Copy, Italic, Link2, Move, PaintBucket, Palette, SlidersHorizontal, Square, Trash2, Type } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { EditOperation, EditOperationPatch, TextOperation, ViewportRect } from "../types/editor";
-import { clampToolbarLeft, getToolbarPlacement, TOOLBAR_FALLBACK_HEIGHT_PX } from "../utils/toolbarPlacement";
+import { useMemo, useState } from "react";
+import type { EditOperation, EditOperationPatch, TextOperation } from "../types/editor";
 import { FontFamilySelect } from "./FontFamilySelect";
 
 type FloatingOperationToolbarProps = {
   operation: EditOperation;
-  pageWidth: number;
-  rect: ViewportRect;
-  scale: number;
-  variant?: "floating" | "contextual";
-  hidden?: boolean;
-  moveModeActive?: boolean;
+  moveModeActive: boolean;
   onDelete: (id: string) => void;
   onDuplicate: (operation: EditOperation) => void;
   onDone?: () => void;
   onLink: (operation: EditOperation) => void;
-  onMoveToggle?: () => void;
-  onProperties?: () => void;
+  onMoveToggle: () => void;
+  onProperties: () => void;
   onTextPreview: (id: string, patch?: Partial<TextOperation>) => void;
   onUpdate: (id: string, patch: EditOperationPatch) => void;
 };
@@ -31,12 +25,7 @@ function updateTextStyle(operation: TextOperation, patch: Partial<TextOperation>
 
 export function FloatingOperationToolbar({
   operation,
-  pageWidth,
-  rect,
-  scale,
-  variant = "floating",
-  hidden = false,
-  moveModeActive = false,
+  moveModeActive,
   onDelete,
   onDuplicate,
   onDone,
@@ -46,33 +35,9 @@ export function FloatingOperationToolbar({
   onTextPreview,
   onUpdate,
 }: FloatingOperationToolbarProps) {
-  const toolbarRef = useRef<HTMLDivElement | null>(null);
-  const [toolbarSize, setToolbarSize] = useState({ width: 418, height: TOOLBAR_FALLBACK_HEIGHT_PX });
   const [openMenu, setOpenMenu] = useState<OpenMenu>();
   const isText = operation.type === "text";
   const isShape = operation.type === "shape";
-  const isContextual = variant === "contextual";
-  const stageWidth = pageWidth * scale;
-
-  useLayoutEffect(() => {
-    if (isContextual) return;
-    const node = toolbarRef.current;
-    if (!node) return;
-    const measure = () => {
-      const next = node.getBoundingClientRect();
-      if (next.width > 0 && next.height > 0) {
-        setToolbarSize({ width: next.width, height: next.height });
-      }
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [isContextual, isText, operation.id]);
-
-  const toolbarPlacement = getToolbarPlacement(rect, toolbarSize.width, toolbarSize.height);
-  const toolbarTop = toolbarPlacement.top;
-  const toolbarLeft = clampToolbarLeft(toolbarPlacement.left, toolbarSize.width, stageWidth, rect);
   const currentFontSize = isText ? Math.round(operation.fontSize) : 14;
   const contextLabel = isText
     ? onDone ? "Editing text" : "Text"
@@ -82,19 +47,14 @@ export function FloatingOperationToolbar({
     return [...FONT_SIZE_OPTIONS, currentFontSize].sort((a, b) => a - b);
   }, [currentFontSize, isText]);
 
-  if (hidden) return null;
-
   return (
     <div
-      ref={toolbarRef}
-      className={`floating-toolbar ${isText ? "floating-toolbar--text" : ""}${isContextual ? " floating-toolbar--contextual" : ""}`}
-      data-placement={isContextual ? undefined : toolbarPlacement.placement}
+      className={`floating-toolbar${isText ? " floating-toolbar--text" : ""} floating-toolbar--contextual`}
       aria-label="Inline edit tools"
       role="toolbar"
-      style={isContextual ? undefined : { left: toolbarLeft, top: toolbarTop }}
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
-        if (!isContextual || event.key !== "Escape" || !onDone) return;
+        if (event.key !== "Escape" || !onDone) return;
         if (event.defaultPrevented) return;
         event.preventDefault();
         event.stopPropagation();
@@ -106,7 +66,7 @@ export function FloatingOperationToolbar({
       }}
       onPointerDown={(event) => event.stopPropagation()}
     >
-      {isContextual ? <strong className="floating-toolbar__context">{contextLabel}</strong> : null}
+      <strong className="floating-toolbar__context">{contextLabel}</strong>
       {isText ? (
         <>
           <button
@@ -265,23 +225,21 @@ export function FloatingOperationToolbar({
         aria-label="Move"
         aria-pressed={moveModeActive}
         title={moveModeActive ? "Move mode on. Drag to reposition" : "Move. Drag overlay to reposition"}
-        onClick={() => onMoveToggle?.()}
+        onClick={onMoveToggle}
       >
         <Move aria-hidden="true" />
       </button>
       <button type="button" className="floating-toolbar__button" aria-label="Duplicate" title="Duplicate" onClick={() => onDuplicate(operation)}>
         <Copy aria-hidden="true" />
       </button>
-      {onProperties ? (
-        <button type="button" className="floating-toolbar__button floating-toolbar__button--properties" aria-label="Properties" title="Properties" onClick={onProperties}>
-          <SlidersHorizontal aria-hidden="true" />
-          {isContextual ? <span>Properties</span> : null}
-        </button>
-      ) : null}
+      <button type="button" className="floating-toolbar__button floating-toolbar__button--properties" aria-label="Properties" title="Properties" onClick={onProperties}>
+        <SlidersHorizontal aria-hidden="true" />
+        <span>Properties</span>
+      </button>
       <button type="button" className="floating-toolbar__button" aria-label="Delete" title="Delete" onClick={() => onDelete(operation.id)}>
         <Trash2 aria-hidden="true" />
       </button>
-      {isContextual && onDone ? (
+      {onDone ? (
         <button
           type="button"
           className="floating-toolbar__button floating-toolbar__button--done"

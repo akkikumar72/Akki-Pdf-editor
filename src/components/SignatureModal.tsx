@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { CloudUpload, Keyboard, Signature, type LucideIcon } from "lucide-react";
 import { SIGNATURE_COLORS, SIGNATURE_FONTS } from "../editor/signatureFonts";
 import type { SignatureDraft } from "../editor/signaturePlacement";
+import { readFileAsDataUrl } from "../utils/download";
 import { validateImageFile } from "../utils/fileValidation";
+import { cycleFocus } from "../utils/focusCycle";
 import { clampInkPoint, exportInkPng, renderInk, type InkStroke } from "../utils/signatureInk";
 import { Button } from "./ui/button";
 
@@ -24,15 +26,6 @@ type SignatureModalProps = {
 
 const DRAW_WIDTH = 440;
 const DRAW_HEIGHT = 160;
-
-function readFileAsDataUrl(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error);
-    reader.onload = () => resolve(String(reader.result));
-    reader.readAsDataURL(file);
-  });
-}
 
 export function SignatureModal({ onCancel, onNotice, onSave }: SignatureModalProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -197,14 +190,7 @@ export function SignatureModal({ onCancel, onNotice, onSave }: SignatureModalPro
       dialogRef.current?.querySelectorAll<HTMLElement>("input, button, canvas[tabindex]") ?? [],
       // tabIndex -1 excludes the visually-hidden file input from the Tab cycle.
     ).filter((element) => !element.hasAttribute("disabled") && element.tabIndex !== -1);
-    /* v8 ignore next -- the dialog always renders the tab strip and Cancel button, so this guard never executes */
-    if (focusable.length === 0) return;
-    const currentIndex = focusable.indexOf(document.activeElement as HTMLElement);
-    event.preventDefault();
-    const nextIndex = event.shiftKey
-      ? (currentIndex - 1 + focusable.length) % focusable.length
-      : (currentIndex + 1) % focusable.length;
-    focusable[nextIndex]?.focus();
+    cycleFocus(event, focusable);
   };
 
   return (

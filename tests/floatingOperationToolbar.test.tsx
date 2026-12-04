@@ -1,14 +1,12 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FloatingOperationToolbar } from "../src/components/FloatingOperationToolbar";
-import type { EditOperation, TextOperation, ViewportRect } from "../src/types/editor";
+import type { EditOperation, TextOperation } from "../src/types/editor";
 
 vi.mock("react-select", async () => {
   const { reactSelectStub } = await import("./helpers/reactSelectStub");
   return reactSelectStub();
 });
-
-const RECT: ViewportRect = { left: 50, top: 200, width: 120, height: 30 };
 
 function baseText(overrides: Partial<TextOperation> = {}): TextOperation {
   return {
@@ -38,18 +36,13 @@ function renderToolbar(operation: EditOperation, props: Partial<React.ComponentP
   const utils = render(
     <FloatingOperationToolbar
       operation={operation}
-      pageWidth={props.pageWidth ?? 600}
-      rect={props.rect ?? RECT}
-      scale={props.scale ?? 1}
-      variant={props.variant}
-      hidden={props.hidden}
-      moveModeActive={props.moveModeActive}
+      moveModeActive={props.moveModeActive ?? false}
       onDelete={onDelete}
       onDuplicate={onDuplicate}
       onDone={"onDone" in props ? props.onDone : onDone}
       onLink={onLink}
-      onMoveToggle={"onMoveToggle" in props ? props.onMoveToggle : onMoveToggle}
-      onProperties={"onProperties" in props ? props.onProperties : undefined}
+      onMoveToggle={onMoveToggle}
+      onProperties={props.onProperties ?? onProperties}
       onTextPreview={onTextPreview}
       onUpdate={onUpdate}
     />,
@@ -57,35 +50,11 @@ function renderToolbar(operation: EditOperation, props: Partial<React.ComponentP
   return { ...utils, onDelete, onDuplicate, onDone, onLink, onMoveToggle, onProperties, onTextPreview, onUpdate };
 }
 
-// Realistic layout so getBoundingClientRect-driven measure runs both branches.
-const realGBCR = Element.prototype.getBoundingClientRect;
-const OriginalRO = global.ResizeObserver;
-class StubResizeObserver {
-  observe() { }
-  disconnect() { }
-  unobserve() { }
-  constructor(_cb: () => void) { }
-}
 beforeEach(() => {
   vi.clearAllMocks();
-  global.ResizeObserver = StubResizeObserver as unknown as typeof ResizeObserver;
-  Element.prototype.getBoundingClientRect = vi.fn(() => ({
-    left: 0, top: 0, width: 418, height: 34, right: 418, bottom: 34, x: 0, y: 0, toJSON() { },
-  })) as unknown as typeof realGBCR;
-});
-
-afterEach(() => {
-  Element.prototype.getBoundingClientRect = realGBCR;
-  global.ResizeObserver = OriginalRO;
-  vi.restoreAllMocks();
 });
 
 describe("FloatingOperationToolbar", () => {
-  it("returns null when hidden", () => {
-    const { container } = renderToolbar(baseText(), { hidden: true });
-    expect(container.querySelector(".floating-toolbar")).toBeNull();
-  });
-
   it("renders the text toolbar with all controls", () => {
     renderToolbar(baseText());
     expect(screen.getByRole("toolbar")).toHaveClass("floating-toolbar--text");
@@ -96,7 +65,7 @@ describe("FloatingOperationToolbar", () => {
   });
 
   it("renders a stable contextual text toolbar with an explicit Done action", () => {
-    const { onDone } = renderToolbar(baseText(), { variant: "contextual" });
+    const { onDone } = renderToolbar(baseText());
     const toolbar = screen.getByRole("toolbar", { name: "Inline edit tools" });
     expect(toolbar).toHaveClass("floating-toolbar--contextual");
     expect(toolbar).not.toHaveAttribute("data-placement");
@@ -109,7 +78,7 @@ describe("FloatingOperationToolbar", () => {
   });
 
   it("ends contextual text editing when Escape is pressed from a toolbar control", () => {
-    const { onDone } = renderToolbar(baseText(), { variant: "contextual" });
+    const { onDone } = renderToolbar(baseText());
     const bold = screen.getByRole("button", { name: "Bold" });
     bold.focus();
 
@@ -120,7 +89,7 @@ describe("FloatingOperationToolbar", () => {
   });
 
   it("closes the font-size menu before ending contextual text editing", () => {
-    const { onDone } = renderToolbar(baseText(), { variant: "contextual" });
+    const { onDone } = renderToolbar(baseText());
     const sizeButton = screen.getByRole("button", { name: "Font size 16" });
     fireEvent.click(sizeButton);
 
@@ -136,7 +105,7 @@ describe("FloatingOperationToolbar", () => {
   });
 
   it("does not end contextual text editing when a nested font control handled Escape", () => {
-    const { onDone } = renderToolbar(baseText(), { variant: "contextual" });
+    const { onDone } = renderToolbar(baseText());
     const handledEscape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
     handledEscape.preventDefault();
 
@@ -146,25 +115,22 @@ describe("FloatingOperationToolbar", () => {
   });
 
   it("ignores unrelated keys while contextual text editing remains active", () => {
-    const { onDone } = renderToolbar(baseText(), { variant: "contextual" });
+    const { onDone } = renderToolbar(baseText());
     fireEvent.keyDown(screen.getByRole("button", { name: "Bold" }), { key: "ArrowRight" });
     expect(onDone).not.toHaveBeenCalled();
   });
 
-  it("offers the optional Properties action in both toolbar variants", () => {
-    const onProperties = vi.fn();
-    const floating = renderToolbar(baseText(), { onProperties });
-    const floatingProperties = screen.getByRole("button", { name: "Properties" });
-    expect(floatingProperties.querySelector("span")).toBeNull();
-    fireEvent.click(floatingProperties);
-    expect(onProperties).toHaveBeenCalledOnce();
-    floating.unmount();
+  it("labels the toolbar without a Done action when text is selected but not being edited", () => {
+    renderToolbar(baseText(), { onDone: undefined });
+    expect(screen.getByText("Text")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Bold" }), { key: "Escape" });
+    expect(screen.getByRole("toolbar")).toBeInTheDocument();
+  });
 
-    onProperties.mockClear();
-    renderToolbar(baseText(), {
-      variant: "contextual",
-      onProperties,
-    });
+  it("offers a labelled Properties action", () => {
+    const onProperties = vi.fn();
+    renderToolbar(baseText(), { onProperties });
     const contextualProperties = screen.getByRole("button", { name: "Properties" });
     expect(contextualProperties).toHaveTextContent("Properties");
     fireEvent.click(contextualProperties);
@@ -178,12 +144,12 @@ describe("FloatingOperationToolbar", () => {
     rerender(
       <FloatingOperationToolbar
         operation={baseText({ bold: true })}
-        pageWidth={600}
-        rect={RECT}
-        scale={1}
+        moveModeActive={false}
         onDelete={vi.fn()}
         onDuplicate={vi.fn()}
         onLink={vi.fn()}
+        onMoveToggle={vi.fn()}
+        onProperties={vi.fn()}
         onTextPreview={vi.fn()}
         onUpdate={onUpdate}
       />,
@@ -354,6 +320,7 @@ describe("FloatingOperationToolbar", () => {
       expect(screen.queryByTestId("font-select")).toBeNull();
       expect(screen.getByLabelText("Add link")).toBeInTheDocument();
       expect(screen.getByRole("toolbar")).not.toHaveClass("floating-toolbar--text");
+      expect(screen.getByText("whiteout")).toBeInTheDocument();
     });
 
     it("fires link, duplicate, delete and move-toggle", () => {
@@ -373,12 +340,6 @@ describe("FloatingOperationToolbar", () => {
       const move = screen.getByLabelText("Move");
       expect(move).toHaveAttribute("aria-pressed", "true");
       expect(move).toHaveAttribute("title", expect.stringContaining("Move mode on"));
-    });
-
-    it("does not throw when onMoveToggle is omitted", () => {
-      renderToolbar(whiteout, { onMoveToggle: undefined });
-      fireEvent.click(screen.getByLabelText("Move"));
-      expect(screen.getByLabelText("Move")).toBeInTheDocument();
     });
   });
 
@@ -442,43 +403,9 @@ describe("FloatingOperationToolbar", () => {
     expect(pdHandled).toBe(true);
   });
 
-  it("places the toolbar below when the rect is near the top edge", () => {
-    renderToolbar(baseText(), { rect: { left: 50, top: 5, width: 100, height: 20 } });
-    expect(screen.getByRole("toolbar")).toHaveAttribute("data-placement", "below");
-  });
-
-  it("places the toolbar above when there is room", () => {
-    renderToolbar(baseText(), { rect: { left: 50, top: 400, width: 100, height: 20 } });
-    expect(screen.getByRole("toolbar")).toHaveAttribute("data-placement", "above");
-  });
-
   it("selects Inter as the fallback when the font family is unknown", () => {
     renderToolbar(baseText({ fontFamily: "TotallyUnknownFont" }));
     // value label still renders (selected option resolved to Inter)
     expect(screen.getByTestId("value-label")).toBeInTheDocument();
-  });
-
-  it("skips measuring when getBoundingClientRect reports zero size", () => {
-    Element.prototype.getBoundingClientRect = vi.fn(() => ({
-      left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON() { },
-    })) as unknown as typeof realGBCR;
-    renderToolbar(baseText());
-    // falls back to default toolbar size; component still renders
-    expect(screen.getByRole("toolbar")).toBeInTheDocument();
-  });
-
-  it("re-measures via ResizeObserver callback", () => {
-    let observerCb: (() => void) | undefined;
-    global.ResizeObserver = class {
-      constructor(cb: () => void) { observerCb = cb; }
-      observe() { }
-      disconnect() { }
-      unobserve() { }
-    } as unknown as typeof ResizeObserver;
-    renderToolbar(baseText());
-    act(() => {
-      observerCb?.();
-    });
-    expect(screen.getByRole("toolbar")).toBeInTheDocument();
   });
 });

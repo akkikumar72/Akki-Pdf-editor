@@ -172,13 +172,10 @@ export function EditorRoute() {
 
   return (
     <AppShell
-      studio
       wrapStage={(stage) => <TextPreviewProvider selectedIds={editState.selectedIds}>{stage}</TextPreviewProvider>}
       header={
         <ToolRibbon
-          compact
           onFit={fitPage}
-          activeTool={editor.activeTool}
           canRedo={editState.future.length > 0}
           canUndo={editState.past.length > 0}
           disabled={isBusy}
@@ -200,7 +197,6 @@ export function EditorRoute() {
           }}
           onRotatePage={editor.rotateCurrentPage}
           onRestoreHistory={editor.restoreHistoryEntry}
-          onToolChange={handleToolChange}
           onUndo={() => void undo()}
           onZoomIn={() => editor.setScale((value) => Math.min(2.4, value + 0.1))}
           onZoomOut={() => editor.setScale((value) => Math.max(0.2, value - 0.1))}

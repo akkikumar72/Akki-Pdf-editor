@@ -1,14 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
-  eraseStrokeByPath,
   eraseStrokeByPreparedPath,
   prepareStrokeEraserPath,
   strokeIntersectsEraser,
   strokeIntersectsPreparedEraser,
+  type StrokeEraserOptions,
   type StrokePoint,
 } from "../src/editor/strokeEraser";
 
 const options = { strokeWidth: 10, eraserRadius: 10 };
+
+function eraseStrokeByPath(
+  inkPoints: readonly StrokePoint[],
+  eraserPoints: readonly StrokePoint[],
+  eraserOptions: StrokeEraserOptions,
+) {
+  return eraseStrokeByPreparedPath(inkPoints, prepareStrokeEraserPath(eraserPoints, eraserOptions));
+}
 
 function expectPoint(point: StrokePoint, x: number, y: number) {
   expect(point.x).toBeCloseTo(x, 8);
@@ -25,10 +33,6 @@ describe("stroke eraser geometry", () => {
     expect(strokeIntersectsPreparedEraser([], prepared)).toBe(false);
     expect(eraseStrokeByPath([], [{ x: 0, y: 0 }], options)).toEqual({ didErase: false, fragments: [] });
     expect(eraseStrokeByPreparedPath([], prepared)).toEqual({ didErase: false, fragments: [] });
-
-    const unchanged = eraseStrokeByPath(ink, [], options);
-    expect(unchanged).toEqual({ didErase: false, fragments: [ink] });
-    expect(unchanged.fragments[0]).not.toBe(ink);
     expect(() => prepareStrokeEraserPath([], options)).toThrow(RangeError);
   });
 

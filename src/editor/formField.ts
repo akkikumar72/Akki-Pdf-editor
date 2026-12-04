@@ -66,10 +66,6 @@ function stripControlCharacters(value: string): string {
     .join("");
 }
 
-export function formFieldLabel(kind: FormFieldKind): string {
-  return FORM_FIELD_LABELS[kind];
-}
-
 export function normalizeFormFieldOptions(options?: readonly string[]): string[] {
   const seen = new Set<string>();
   const normalized: string[] = [];
