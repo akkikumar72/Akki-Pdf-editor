@@ -10,7 +10,36 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => ({
   default: new URL("../../node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs", import.meta.url).href,
 }));
-vi.mock("pdfjs-dist", async () => await import("pdfjs-dist/legacy/build/pdf.mjs"));
+// With `on`, every page loads its operator list as the original extraction did.
+const forceOperatorLists = vi.hoisted(() => ({ on: false }));
+vi.mock("pdfjs-dist", async () => {
+  const legacy = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  type Page = { getTextContent: (...args: unknown[]) => Promise<unknown>; getOperatorList: () => Promise<unknown> };
+  type Pdf = { getPage: (pageNumber: number) => Promise<Page> };
+  return {
+    ...legacy,
+    getDocument: (...args: Parameters<typeof legacy.getDocument>) => {
+      const task = legacy.getDocument(...args);
+      if (!forceOperatorLists.on) return task;
+      const promise = task.promise.then((pdf) => {
+        const proxy = pdf as unknown as Pdf;
+        const getPage = proxy.getPage.bind(proxy);
+        proxy.getPage = async (pageNumber) => {
+          const page = await getPage(pageNumber);
+          const getTextContent = page.getTextContent.bind(page);
+          page.getTextContent = async (...rest) => {
+            const content = await getTextContent(...rest);
+            await page.getOperatorList();
+            return content;
+          };
+          return page;
+        };
+        return pdf;
+      });
+      return { promise };
+    },
+  };
+});
 
 import { PdfEngine } from "../../src/engine/pdfEngine";
 import {
@@ -102,6 +131,28 @@ describe("page edits ≡ re-extracting the edited document with PDF.js", () => {
         }
       }),
       { numRuns: 15 },
+    );
+  }, 120_000);
+});
+
+describe("skipping operator lists for already-loaded fonts ≡ loading every page's", () => {
+  it("extracts exactly the same text, font names, font programs and links", async () => {
+    // PDF.js names fonts per loaded document (g_d12_f1); compare without that prefix.
+    const perLoad = (content: ExtractedContent) =>
+      JSON.parse(JSON.stringify(content, (key, value) => (value instanceof Uint8Array ? `bytes:${value.byteLength}` : value)).replace(/g_d\d+_/g, "g_"));
+    await fc.assert(
+      fc.asyncProperty(fc.array(pageSpec, { minLength: 1, maxLength: 5 }), async (pages) => {
+        const bytes = await buildPdf(pages);
+        const skipping = await engine.extractTextAndFonts(bytes);
+        forceOperatorLists.on = true;
+        try {
+          const loadingAll = await engine.extractTextAndFonts(bytes);
+          expect(perLoad(skipping)).toEqual(perLoad(loadingAll));
+        } finally {
+          forceOperatorLists.on = false;
+        }
+      }),
+      { numRuns: 20 },
     );
   }, 120_000);
 });

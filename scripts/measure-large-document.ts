@@ -94,10 +94,21 @@ for (const base of targets) {
   const button = (name: string) => page.getByRole("button", { name, exact: true }).first().click();
   let open = 0;
   const openBlocking = await blocking(page, async () => {
-    const openStart = Date.now();
+    // Checked every frame in the page: Playwright's own waits poll up to a
+    // second apart, which rounded every open time up to its next poll.
+    const opened = page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const check = () =>
+            /opened/.test(document.querySelector(".status-bar__message")?.textContent ?? "")
+              ? resolve(performance.now())
+              : requestAnimationFrame(check);
+          check();
+        }),
+    );
+    const openStart = await page.evaluate(() => performance.now());
     await page.getByLabel("Choose PDF file").first().setInputFiles(file);
-    await page.locator(".status-bar__message").filter({ hasText: /opened/ }).waitFor({ timeout: 300_000 });
-    open = Date.now() - openStart;
+    open = Math.round((await opened) - openStart);
   });
   await page.locator(".page-stage canvas").waitFor({ state: "visible" });
   const railBlocking = await blocking(page, () =>
