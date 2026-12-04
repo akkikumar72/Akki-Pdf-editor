@@ -1006,22 +1006,6 @@
   width: 13px;
   height: 13px;
 }
-.studio-home__support {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  margin-top: 23px;
-  font-size: 10px;
-  text-decoration: none;
-}
-.studio-home__support svg {
-  width: 17px;
-  height: 17px;
-}
-.studio-home__support svg:last-child {
-  margin-left: auto;
-  width: 13px;
-}
 .studio-home__main {
   width: 100%;
   max-width: 1350px;
@@ -1316,17 +1300,6 @@
 .studio-home__footer details p {
   line-height: 1.8;
 }
-.studio-home__footer > a {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.studio-home__footer > a svg {
-  width: 11px;
-  height: 11px;
-}
 @media (max-width: 1200px) {
   .studio-import__copy > div {
     align-items: flex-start;
@@ -1426,8 +1399,7 @@
   }
   .studio-home__workspace-name,
   .studio-home__sidebar > .studio-eyebrow,
-  .studio-home__privacy,
-  .studio-home__support {
+  .studio-home__privacy {
     display: none;
   }
   .studio-home__intro {
@@ -1461,7 +1433,6 @@
 .studio-home__workspace-name small,
 .studio-home__privacy p,
 .studio-home__privacy > span,
-.studio-home__support,
 .studio-import__copy p,
 .studio-import__copy small,
 .studio-import__copy > div > span,
@@ -1472,8 +1443,7 @@
 .studio-recents__open > span:last-child,
 .studio-recents__empty p,
 .studio-recents__clear,
-.studio-home__footer,
-.studio-home__footer > a {
+.studio-home__footer {
   color: var(--color-muted);
 }
 .workspace-tool-section h3 {
@@ -1568,7 +1538,6 @@
 .studio-home__privacy,
 .studio-home__privacy p,
 .studio-home__privacy > span,
-.studio-home__support,
 .workspace-nav button {
   color: var(--color-rail-muted);
 }
@@ -1596,9 +1565,6 @@
 }
 .studio-home__privacy > svg {
   color: var(--color-rail-muted);
-}
-.studio-home__support {
-  padding: 0;
 }
 .studio-home__main {
   padding: 28px clamp(24px, 4vw, 64px) 24px;

@@ -63,26 +63,6 @@ Forks must set `VITE_SOURCE_REPOSITORY_URL` to their public GitHub repository. I
 **Automatically expose System Environment Variables** so the build receives `VERCEL_GIT_COMMIT_SHA`. Other build
 systems should set `VITE_SOURCE_COMMIT_SHA` to the exact 7-to-40-character Git commit being deployed.
 
-## Payments
-
-Akkivo uses a public [Polar Checkout Link](https://polar.sh/docs/features/checkout/links) for optional Supporter
-payments. The static app never receives a Polar API token.
-
-Copy `.env.example` to `.env.local` and set the public Checkout Link created in the Polar dashboard:
-
-```bash
-VITE_POLAR_SUPPORTER_CHECKOUT_URL=https://buy.polar.sh/polar_cl_REPLACE_ME
-```
-
-Use a `sandbox-api.polar.sh` Checkout Link during acceptance testing, then replace it with the production link before
-deployment.
-
-Follow the complete [Polar sandbox and production runbook](docs/polar-checkout.md) before enabling the checkout CTA.
-
-Configure the Checkout Link's return URL as `https://akkivo.app/pricing` and its success URL as
-`https://akkivo.app/pricing/success?checkout_id={CHECKOUT_ID}`. Never put a Polar organization access token, webhook secret,
-or AI-provider secret in a `VITE_*` variable.
-
 ## Project Shape
 
 - `src/engine/` hides PDF loading, page sizing, text extraction, writing, and export adapters.

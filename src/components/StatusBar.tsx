@@ -1,5 +1,5 @@
 import { Loader2, ShieldCheck } from "lucide-react";
-import { SOURCE_LINK_LABEL, SOURCE_VERSION_URL } from "../config/pricing";
+import { SOURCE_LINK_LABEL, SOURCE_VERSION_URL } from "../config/source";
 import { LegalNotice } from "./LegalNotice";
 
 type StatusBarProps = {
