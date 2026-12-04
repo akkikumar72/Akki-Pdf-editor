@@ -19,20 +19,6 @@ export const WORKSPACE_TOOL_SECTIONS: { label: string; tools: EditorTool[] }[] =
   },
   { label: "Shapes", tools: ["shape", "shape-ellipse", "shape-line", "shape-arrow"] },
   { label: "Sign & stamp", tools: ["signature", "stamp", "mark-check", "mark-cross"] },
-  {
-    label: "Form fields",
-    tools: [
-      "form-text",
-      "form-multiline",
-      "form-checkbox",
-      "form-radio",
-      "form-dropdown",
-      "form-listbox",
-      "form-signature",
-      "form-date",
-      "form-button",
-    ],
-  },
 ];
 
 export function workspaceToolLabel(id: EditorTool) {

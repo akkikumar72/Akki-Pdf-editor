@@ -5,7 +5,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { draftFromTarget, resolveLinkDraft } from "../../src/editor/linkTarget";
-import { sanitizeFormFieldName, uniquifyFormFieldName } from "../../src/editor/formField";
 import { shiftOperationsForDeletedPage, shiftOperationsForInsertedPage } from "../../src/editor/pageOperations";
 import { translateOperation } from "../../src/editor/selectionModel";
 import { eraseStrokeByPreparedPath, prepareStrokeEraserPath } from "../../src/editor/strokeEraser";
@@ -382,22 +381,6 @@ describe("INV-16 snapping moves a box by at most the tolerance and never resizes
         if (snapped.top !== input.top) {
           expect(guides.horizontal.some((line) => close(line, snapped.top) || close(line, snapped.top + snapped.height))).toBe(true);
         }
-      }),
-    );
-  });
-});
-
-describe("INV-19 form-field names are stable and unique", () => {
-  it("sanitizing is idempotent, never empty, and uniquifying avoids every existing name", () => {
-    fc.assert(
-      fc.property(fc.string({ maxLength: 12 }), fc.array(fc.string({ maxLength: 8 }), { maxLength: 6 }), (name, others) => {
-        const clean = sanitizeFormFieldName(name);
-        expect(clean.length).toBeGreaterThan(0);
-        expect(sanitizeFormFieldName(clean)).toBe(clean);
-        const existing = [clean, `${clean}_2`, ...others.map((other) => sanitizeFormFieldName(other))];
-        const unique = uniquifyFormFieldName(name, existing);
-        expect(existing).not.toContain(unique);
-        expect(sanitizeFormFieldName(unique)).toBe(unique);
       }),
     );
   });

@@ -239,7 +239,7 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
     await expect(pdfEngine.savePdf(original, [unencodableTextOp()], undefined, {})).resolves.toBeInstanceOf(Uint8Array);
   });
 
-  it("skips unencodable painted text atomically while keeping Unicode AcroForm names", async () => {
+  it("skips unencodable painted text atomically", async () => {
     const original = await blankPdfBytes();
     const skipped: string[] = [];
     const operations: EditOperation[] = [
@@ -274,15 +274,6 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         text: "заметка",
         createdAt: 3,
       },
-      {
-        id: "bad_field",
-        type: "form-field",
-        kind: "text",
-        pageIndex: 0,
-        rect: { x: 220, y: 620, width: 160, height: 30 },
-        name: "имя",
-        createdAt: 4,
-      },
     ];
     const out = await pdfEngine.savePdf(original, operations, undefined, {
       onOperationError: (operation) => skipped.push(operation.id),
@@ -290,16 +281,13 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
     const reloaded = await PDFDocument.load(out);
     const content = decodePageContentText(reloaded, reloaded.getPage(0));
     expect(skipped).toEqual(["bad_stamp", "bad_stamp_subline", "bad_note"]);
-    expect(reloaded.getForm().getFieldMaybe("имя")).toBeDefined();
     // Failed painted operations leave no background boxes in the page content stream.
     expect(content).not.toContain("1 0 0 1 30 700 cm");
     expect(content).not.toContain("1 0 0 1 30 640 cm");
     expect(content).not.toContain("1 0 0 1 220 700 cm");
-    // The AcroForm widget is an annotation, not a painted content-stream box.
-    expect(content).not.toContain("1 0 0 1 220 620 cm");
   });
 
-  it("does not skip stamps, notes, or form fields whose text merely contains a tab (drawText cleans it; the probe must match)", async () => {
+  it("does not skip stamps or notes whose text merely contains a tab (drawText cleans it; the probe must match)", async () => {
     // Regression: font.widthOfTextAtSize throws on a raw tab even though
     // page.drawText silently replaces tabs with spaces before encoding, so
     // probing the raw string was stricter than the real draw and skipped
@@ -328,16 +316,6 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         color: "#b45309",
         text: "Note\twith\ttabs",
         createdAt: 2,
-      },
-      {
-        id: "tabbed_field",
-        type: "form-field",
-        kind: "text",
-        pageIndex: 0,
-        rect: { x: 220, y: 620, width: 160, height: 30 },
-        name: "field",
-        value: "A\tB",
-        createdAt: 3,
       },
     ];
     const out = await pdfEngine.savePdf(original, operations, undefined, {
@@ -892,7 +870,7 @@ describe("PdfEngine.savePdf – images, signatures and stamps", () => {
   });
 });
 
-describe("PdfEngine.savePdf – form marks and fields", () => {
+describe("PdfEngine.savePdf – form marks", () => {
   it("draws check, cross and dot form marks", async () => {
     const original = await blankPdfBytes();
     const operations: EditOperation[] = [
@@ -927,67 +905,6 @@ describe("PdfEngine.savePdf – form marks and fields", () => {
     await expect(pdfEngine.savePdf(original, operations)).resolves.toBeInstanceOf(Uint8Array);
   });
 
-  it("exports radio, signature fallback, and text controls as live AcroForm fields", async () => {
-    const original = await blankPdfBytes();
-    const operations: EditOperation[] = [
-      {
-        id: "f_radio_on",
-        type: "form-field",
-        kind: "radio",
-        name: "pick",
-        checked: true,
-        pageIndex: 0,
-        rect: { x: 40, y: 620, width: 30, height: 20 },
-        createdAt: 3,
-      },
-      {
-        id: "f_radio_off",
-        type: "form-field",
-        kind: "radio",
-        name: "pick2",
-        checked: false,
-        pageIndex: 0,
-        rect: { x: 40, y: 580, width: 30, height: 20 },
-        createdAt: 4,
-      },
-      {
-        id: "f_sig",
-        type: "form-field",
-        kind: "signature",
-        name: "sign",
-        pageIndex: 0,
-        rect: { x: 40, y: 540, width: 120, height: 24 },
-        createdAt: 5,
-      },
-      {
-        id: "f_text_value",
-        type: "form-field",
-        kind: "text",
-        name: "fullName",
-        value: "Akki",
-        pageIndex: 0,
-        rect: { x: 40, y: 500, width: 120, height: 24 },
-        createdAt: 6,
-      },
-      {
-        id: "f_text_empty",
-        type: "form-field",
-        kind: "text",
-        name: "placeholderName",
-        pageIndex: 0,
-        rect: { x: 40, y: 460, width: 120, height: 24 },
-        createdAt: 7,
-      },
-    ];
-    const out = await pdfEngine.savePdf(original, operations);
-    const reloaded = await PDFDocument.load(out);
-    const form = reloaded.getForm();
-    expect(form.getFields().map((field) => field.getName())).toEqual([
-      "pick", "pick2", "sign", "fullName", "placeholderName",
-    ]);
-    expect(form.getTextField("fullName").getText()).toBe("Akki");
-    expect(form.getTextField("sign")).toBeDefined();
-  });
 });
 
 describe("PdfEngine.savePdf – links Annots branches", () => {
@@ -1219,7 +1136,7 @@ describe("PdfEngine.savePdf – hexToRgb color forms", () => {
 });
 
 describe("PdfEngine.savePdf – export validity (writer registry regression)", () => {
-  it("writes text, highlight, shape, stamp, form-field and link operations to a loadable, page-count-preserved PDF", async () => {
+  it("writes text, highlight, shape, stamp and link operations to a loadable, page-count-preserved PDF", async () => {
     const original = await blankPdfBytes(2);
     const operations: EditOperation[] = [
       {
@@ -1264,16 +1181,6 @@ describe("PdfEngine.savePdf – export validity (writer registry regression)", (
         createdAt: 4,
       },
       {
-        id: "form_field_1",
-        type: "form-field",
-        kind: "text",
-        name: "fullName",
-        value: "Akki",
-        pageIndex: 1,
-        rect: { x: 72, y: 440, width: 160, height: 24 },
-        createdAt: 5,
-      },
-      {
         id: "link_1",
         type: "link",
         pageIndex: 1,
@@ -1285,9 +1192,7 @@ describe("PdfEngine.savePdf – export validity (writer registry regression)", (
     const out = await pdfEngine.savePdf(original, operations);
     const reloaded = await PDFDocument.load(out);
     expect(reloaded.getPageCount()).toBe(2);
-    // One live form widget plus one link annotation.
-    expect(reloaded.getPage(1).node.Annots()?.size()).toBe(2);
-    expect(reloaded.getForm().getTextField("fullName").getText()).toBe("Akki");
+    expect(reloaded.getPage(1).node.Annots()?.size()).toBe(1);
   });
 });
 

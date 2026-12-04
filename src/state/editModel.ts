@@ -159,7 +159,7 @@ function historyLabelForOperation(operation?: EditOperation, fallback = "Edit") 
   if (operation.type === "text") return "Text edit";
   if (operation.type === "whiteout") return "Whiteout";
   if (operation.type === "redaction") return "Redaction";
-  if (operation.type === "form-field" || operation.type === "form-mark") return "Form edit";
+  if (operation.type === "form-mark") return "Form edit";
   return `${operation.type.replace("-", " ")} edit`;
 }
 

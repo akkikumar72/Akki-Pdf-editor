@@ -8,7 +8,7 @@ Local-first PDF editor workbench with an import, edit, apply, and export flow. F
 
 - Import PDFs from disk or create a blank document.
 - Render pages with PDF.js and keep page thumbnails, zoom, rotation, and page controls in one workbench.
-- Add overlay edits: text, whiteout, links, forms, images, signatures, annotations, and shapes.
+- Add overlay edits: text, whiteout, links, images, signatures, annotations, and shapes.
 - Click existing PDF text in Select mode to create a replacement overlay with closest-match font styling.
 - Inline floating toolbar for selected objects, including searchable font family picker with keyboard support.
 - Export the edited PDF locally.
