@@ -1270,7 +1270,7 @@ describe("ribbon-escape 2fd4c03", () => {
         const view = render(
           <ToolRibbon
             canRedo canUndo disabled={false} documentName="doc.pdf" historyEntries={entries(count)} scale={1} selectedIds={[]}
-            onExport={noop} onFit={noop} onDeletePage={noop} onFindReplace={noop} onHome={noop} onInsertPage={noop} onRedo={noop}
+            onExport={noop} onFit={noop} onDeletePage={noop} onHome={noop} onInsertPage={noop} onRedo={noop}
             onRemove={noop} onRestoreHistory={noop} onRotate={noop} onRotatePage={noop} onUndo={noop} onZoomIn={noop} onZoomOut={noop}
           />,
         );
@@ -1301,7 +1301,7 @@ describe("escape-precedence 765b56d", () => {
         const view = render(
           <WorkbenchSidebar
             activeTool="select" disabled={false} pageCount={2} scale={1} historyEntries={[]} canRedo={false} selectedCount={0}
-            pages={<div>Pages</div>} onToolChange={noop} onHome={noop} onFind={noop} onInsertPage={noop} onDeletePage={noop}
+            pages={<div>Pages</div>} onToolChange={noop} onHome={noop} onInsertPage={noop} onDeletePage={noop}
             onRotatePage={noop} onRotateView={noop} onFit={noop} onZoomIn={noop} onZoomOut={noop} onUndo={noop} onRedo={noop}
             onRestoreHistory={noop} onExport={noop} onProperties={noop} onDuplicate={noop} onRemove={noop}
           />,

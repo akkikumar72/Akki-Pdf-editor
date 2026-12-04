@@ -1,17 +1,13 @@
 // Every fixed text-geometry, selection and placement bug as a property.
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import {
-  createInkOperation,
-  createOperationsForTool,
-  createTextItemReplacementOperation,
-} from "../../src/editor/operationFactory";
+import { createInkOperation, createOperationsForTool } from "../../src/editor/operationFactory";
 import { remapOperationsForCroppedPages } from "../../src/editor/pageOperations";
 import { duplicateOperation, translateOperation } from "../../src/editor/selectionModel";
 import { simplifyStroke } from "../../src/editor/strokeSampling";
 import { editReducer, initialEditState } from "../../src/state/editModel";
 import type { AnnotationOperation, EditOperation, PdfPoint, PdfRect, TextItem, TextOperation } from "../../src/types/editor";
-import { clampRect } from "../../src/utils/coordinates";
+import { clampRect, pdfRectToViewport } from "../../src/utils/coordinates";
 import { fitImageIntoBox } from "../../src/utils/imageSizing";
 import {
   padReplacementCoverRect,
@@ -115,7 +111,10 @@ describe("font-size-rounding cac1a75, false-bold ae1005b", () => {
   it("editing an extracted run keeps its fractional font size exactly", () => {
     fc.assert(
       fc.property(sourceItem, (item) => {
-        expect(createTextItemReplacementOperation(item, item.str, 792).fontSize).toBe(item.fontSize);
+        const [operation] = createOperationsForTool({
+          activeTool: "text", viewportRect: pdfRectToViewport(item.rect, 792, 1), pageHeight: 792, pageIndex: 0, scale: 1, sourceTextItem: item,
+        });
+        expect(operation.type === "text" && operation.fontSize).toBe(item.fontSize);
       }),
     );
   });

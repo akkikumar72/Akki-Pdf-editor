@@ -4,17 +4,6 @@
 import type { EditOperation, PdfRect, TextItem } from "../../../src/types/editor";
 import { isTextRectSignificantlyCovered, replacementCoverRect } from "../../../src/utils/textSearch";
 
-/** Original Find filter: every item against every operation. */
-export function referenceIsTextItemReplaced(item: TextItem, operations: EditOperation[]): boolean {
-  return operations.some((operation) => {
-    if (operation.pageIndex !== item.pageIndex) return false;
-    if (operation.type === "redaction") return isTextRectSignificantlyCovered(item.rect, operation.rect);
-    if (operation.type !== "text") return false;
-    const coverRect = replacementCoverRect(operation);
-    return coverRect ? isTextRectSignificantlyCovered(item.rect, coverRect) : false;
-  });
-}
-
 /** Original data-export visibility merge: every item against every cover. */
 export function referenceEffectiveTextItems(textItems: TextItem[], operations: EditOperation[]): TextItem[] {
   const sourceCoverRects: Array<{ pageIndex: number; rect: PdfRect }> = [];

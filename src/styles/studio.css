@@ -338,27 +338,6 @@
 .workspace-tool-grid button[aria-pressed="true"] span {
   font-weight: 600;
 }
-.workspace-action {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  padding: 11px;
-  margin-top: 20px;
-  font-size: 11px;
-}
-.workspace-action svg {
-  width: 16px;
-  height: 16px;
-}
-.workspace-action kbd {
-  font-family: inherit;
-  color: var(--color-muted);
-  font-size: 9px;
-  margin-left: auto;
-}
 .workspace-tip {
   margin: 22px 0;
   padding: 16px;

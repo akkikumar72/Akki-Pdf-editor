@@ -76,8 +76,6 @@ type PdfCanvasProps = {
   pageSize?: { width: number; height: number };
   rotation: number;
   scale: number;
-  /** Current Find & Replace match to flag on the page (pink rect), if any. */
-  searchHighlight?: { pageIndex: number; rect: PdfRect } | null;
   selectedIds: string[];
   stageRef: MutableRefObject<HTMLDivElement | null>;
   textItems: TextItem[];
@@ -206,7 +204,6 @@ export function PdfCanvas({
   pageSize,
   rotation,
   scale,
-  searchHighlight,
   selectedIds,
   stageRef,
   textItems,
@@ -274,10 +271,6 @@ export function PdfCanvas({
   const canPickExistingText = isPageRendered && activeTool === "select";
   const pdfFile = useMemo(() => ({ data: document.bytes.slice() }), [document.bytes]);
   const editableTextRuns = useMemo(() => groupEditableTextRuns(textItems), [textItems]);
-  const searchHighlightRect =
-    searchHighlight && searchHighlight.pageIndex === pageIndex
-      ? pdfRectToViewport(searchHighlight.rect, pageHeight, scale)
-      : undefined;
   const suppressedSourceRects = useMemo(
     () =>
       operations
@@ -1236,19 +1229,6 @@ export function PdfCanvas({
           ) : null}
 
           {selectDraw ? <div className="select-marquee" aria-hidden="true" style={marqueeRect(selectDraw)} /> : null}
-
-          {searchHighlightRect ? (
-            <div
-              className="search-match-highlight"
-              aria-hidden="true"
-              style={{
-                left: searchHighlightRect.left,
-                top: searchHighlightRect.top,
-                width: searchHighlightRect.width,
-                height: searchHighlightRect.height,
-              }}
-            />
-          ) : null}
 
           <div className="operation-layer">
             {operations.map((operation) => {

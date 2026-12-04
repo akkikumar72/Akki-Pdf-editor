@@ -32,7 +32,6 @@ type Props = {
   pages: ReactNode;
   onToolChange: (tool: EditorTool) => void;
   onHome: () => void;
-  onFind: () => void;
   onInsertPage: () => void;
   onDeletePage: () => void;
   onRotatePage: () => void;
@@ -208,17 +207,6 @@ export function WorkbenchSidebar(props: Props) {
                   </div>
                 )}
               </div>
-              {active === "tools" && (
-                <button
-                  className="workspace-action"
-                  disabled={props.disabled}
-                  aria-label="Find text from sidebar"
-                  onClick={props.onFind}
-                >
-                  <WorkbenchIcon name="magnifying-glass" />
-                  Find and replace<kbd>⌘ F</kbd>
-                </button>
-              )}
               <div className="workspace-tip">
                 <WorkbenchIcon name="pencil-line" />
                 <strong>{workspaceToolLabel(props.activeTool)}</strong>
@@ -356,10 +344,6 @@ export function WorkbenchSidebar(props: Props) {
                   <div>
                     <dt>Find tools</dt>
                     <dd>⌘ / Ctrl K</dd>
-                  </div>
-                  <div>
-                    <dt>Find text</dt>
-                    <dd>⌘ / Ctrl F</dd>
                   </div>
                   <div>
                     <dt>Undo</dt>

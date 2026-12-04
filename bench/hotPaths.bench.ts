@@ -6,8 +6,7 @@ import { bench, describe } from "vitest";
 import type { EditOperation, TextItem, TextOperation, WhiteoutOperation } from "../src/types/editor";
 import { collapseSupersededPaintRuns, groupEditableTextRuns } from "../src/utils/textRunGrouping";
 import { referenceCollapseSupersededPaintRuns } from "../tests/properties/reference/collapseSupersededPaintRuns";
-import { findMatches, searchableTextItems } from "../src/utils/textSearch";
-import { referenceEffectiveTextItems, referenceIsTextItemReplaced } from "../tests/properties/reference/textVisibility";
+import { referenceEffectiveTextItems } from "../tests/properties/reference/textVisibility";
 import { collectAlignmentLines } from "../src/utils/alignmentGuides";
 import { ExportPipeline } from "../src/engine/exportPipeline";
 import { editReducer, initialEditState, type EditState } from "../src/state/editModel";
@@ -109,18 +108,6 @@ describe("canvas", () => {
       pageHeight: 792,
       scale: 1.5,
     });
-  }, options);
-});
-
-describe("find & replace", () => {
-  bench("findMatches(whole document)", () => {
-    findMatches(documentItems, "total");
-  }, options);
-  bench("searchableTextItems(whole document, 400 ops)", () => {
-    searchableTextItems(documentItems, denseOperations);
-  }, options);
-  bench("reference: all-pairs isTextItemReplaced filter", () => {
-    documentItems.filter((item) => !referenceIsTextItemReplaced(item, denseOperations));
   }, options);
 });
 

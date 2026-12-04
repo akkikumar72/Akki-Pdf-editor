@@ -5,30 +5,12 @@ import { describe, expect, it } from "vitest";
 import { ExportPipeline } from "../../src/engine/exportPipeline";
 import type { TextItem } from "../../src/types/editor";
 import { collapseSupersededPaintRuns } from "../../src/utils/textRunGrouping";
-import { searchableTextItems } from "../../src/utils/textSearch";
 import { referenceCollapseSupersededPaintRuns } from "./reference/collapseSupersededPaintRuns";
-import {
-  referenceEffectiveTextItems,
-  referenceGroupRows,
-  referenceIsTextItemReplaced,
-} from "./reference/textVisibility";
+import { referenceEffectiveTextItems, referenceGroupRows } from "./reference/textVisibility";
 import { operations, textItems } from "./arbitraries";
 
 const pipeline = new ExportPipeline();
 const textOf = (rows: TextItem[][]) => rows.map((row) => row.map((item) => item.str).join(" ")).join("\n");
-
-describe("searchableTextItems ≡ all-pairs isTextItemReplaced filter", () => {
-  it("keeps exactly the items the original filter kept", () => {
-    fc.assert(
-      fc.property(textItems({ pages: 4, maxLength: 40, weird: true }), operations(16), (items, ops) => {
-        expect(searchableTextItems(items, ops)).toEqual(
-          items.filter((item) => !referenceIsTextItemReplaced(item, ops)),
-        );
-      }),
-      { numRuns: 300 },
-    );
-  });
-});
 
 describe("data export ≡ all-pairs visibility merge", () => {
   it("toText(items, ops) equals grouping the original effective items", () => {

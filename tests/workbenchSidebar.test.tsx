@@ -16,7 +16,6 @@ function props(overrides: Partial<React.ComponentProps<typeof WorkbenchSidebar>>
     pages: <div>Document thumbnails</div>,
     onToolChange: vi.fn(),
     onHome: vi.fn(),
-    onFind: vi.fn(),
     onInsertPage: vi.fn(),
     onDeletePage: vi.fn(),
     onRotatePage: vi.fn(),
@@ -49,8 +48,6 @@ describe("workspace sidebar", () => {
     fireEvent.change(screen.getByLabelText("Search tools"), { target: { value: "missing-tool-xyz" } });
     expect(screen.getByText("No matching tools")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Show all tools" }));
-    fireEvent.click(screen.getByLabelText("Find text from sidebar"));
-    expect(p.onFind).toHaveBeenCalledOnce();
     open("Annotate");
     expect(screen.getByRole("button", { name: "Marker" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Text field" })).toBeNull();

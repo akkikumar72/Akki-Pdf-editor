@@ -31,7 +31,7 @@ How each one is established:
 | INV-07 | Coalescing never reaches across an undo | Counterexample, fixed |
 | INV-08 | Page insert/delete keep every page reference on the same page | Counterexample, fixed; Z3 |
 | INV-09 | Reading order does not depend on extraction order | Counterexample, fixed; proof |
-| INV-10 | The canvas edits exactly the text Find and exports see | Counterexample, fixed |
+| INV-10 | The canvas edits exactly the text exports see | Counterexample, fixed |
 | INV-11 | XLSX output is well-formed XML | Counterexample, fixed; proof |
 | INV-12 | Link sanitizers are idempotent and round-trip the dialog | Proof + property |
 | INV-13 | An emitted `mailto:` is one bare address, even percent-decoded | Counterexample, fixed |
@@ -39,7 +39,6 @@ How each one is established:
 | INV-15 | The eraser removes exactly the ink it touches | Property (precision limit stated) |
 | INV-16 | Snapping moves a box ≤ tolerance and never resizes it | Proof + property |
 | INV-17 | Cover significance is monotone in overlap | Z3 + property |
-| INV-18 | Case-sensitive Replace All equals `split/join` | Proof + property |
 | INV-19 | Form-field names are stable and unique | Property |
 | INV-20 | Stamp dates parse back; export names are safe | Property |
 | EQ-1..4 | Each optimised hot path equals the original it replaced | Proof sketch (EQ-1 bucket bound by Z3) + property; EQ-4 float64 counterexample, fixed |
@@ -124,8 +123,8 @@ integers, that both maps keep page order and nothing lands on the new page.
 same line when their middles were within 2pt, and then compared x. That is not
 transitive: with middles at 705, 706.5 and 708 and x at 0, 50 and 100,
 `A < B` and `B < C` by x, but `C < A` by y. `Array#sort` with such a comparator
-returns an order that depends on the input order, which changed Find's match
-order and could change run grouping.
+returns an order that depends on the input order, which could change run
+grouping.
 
 `sortInReadingOrder` now sorts by a total order on `(page, −midY, x, input
 index)`, sweeps down each page to assign line numbers (a new line starts when
@@ -137,13 +136,13 @@ lines are cleanly separated (within-line spread ≤ 2pt, gaps between lines
 than 2pt from the next line, so the result equals the old comparator's on the
 inputs where that comparator was consistent. The property test checks both.
 
-### INV-10 Canvas runs versus Find and exports
+### INV-10 Canvas runs versus exports
 
 **Counterexample on `main` (fixed):** extraction filters superseded paint runs
 once, and the canvas filtered the result a second time. The filter depends on
 order and is not idempotent: three items at one origin with heights 8, 14 and
 3.92 keep two items after the first pass and one after the second. The canvas
-then hid text that Find and the data exports still treated as visible.
+then hid text that the data exports still treated as visible.
 `groupEditableTextRuns` now takes extraction output as is, and it partitions
 its input into consecutive groups, so every extracted item lands in exactly
 one run.
@@ -219,13 +218,6 @@ which never shrink when the cover grows. A cover containing the run overlaps
 its whole area (ratio 1 ≥ ½); a disjoint cover overlaps nothing. Z3 proves
 that a cover containing a significant cover is itself significant.
 
-### INV-18 Replace All
-
-With `matchCase`, `replaceAllOccurrences` scans left to right, replacing the
-leftmost occurrence and continuing after it. `String#split` with a string
-separator finds the same non-overlapping occurrences, so `split(q).join(r)`
-gives the same string.
-
 ### INV-19 and INV-20
 
 Property only: `sanitizeFormFieldName` is idempotent and never empty;
@@ -250,8 +242,7 @@ function returns exactly what the frozen original in
   is the original's. Checked with NaN, ±Infinity, -0 and 1e300 inputs; that
   check is how the `bucket += 1` infinite loop at 1e300 was caught before
   commit.
-- **EQ-2 `searchableTextItems`** and **EQ-3 data-export visibility**: covers
-  are grouped by page. The original only compared covers with
+- **EQ-3 data-export visibility**: covers are grouped by page. The original only compared covers with
   `pageIndex ===`, which never holds for NaN, so NaN pages are skipped.
 - **EQ-4 export row grouping** (binary search, from `e9a7d80`).
   **Counterexample in float64 (fixed):** the search looked for the first row
@@ -279,9 +270,13 @@ function returns exactly what the frozen original in
 
 ## Known divergences (kept)
 
-- **Find versus standalone whiteout.** Data exports drop text under a
-  `whiteout` operation; Find still matches it. An existing test
-  (`textSearch.test.ts`, "is false for non-text operations") locks this in,
-  so it is treated as a product decision rather than changed here.
 - **Plans 015 and 022** (rotated-view overlay coordinates, FontFace eviction)
   remain open; see `plans/`.
+
+## Retired with removed features
+
+These IDs are not reused. Their features were removed on this branch, and
+their checks went with them.
+
+- INV-18 (case-sensitive Replace All) and EQ-2 (Find's visibility filter):
+  Find and replace.

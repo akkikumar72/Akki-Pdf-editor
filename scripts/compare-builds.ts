@@ -258,20 +258,6 @@ const scenarios: Scenario[] = [
         await page.mouse.up();
       });
       await r.cp("text-dropped");
-      await r.step("find and replace", async () => {
-        await page.getByRole("button", { name: "Find and replace" }).first().click();
-        await page.getByPlaceholder("Text to find").fill("Invoice");
-      });
-      await r.cp("find-open");
-      await r.step("find next", () => page.getByPlaceholder("Text to find").press("Enter"));
-      await r.cp("find-next");
-      await r.step("replace all", async () => {
-        await page.getByPlaceholder("Replacement").fill("Bill");
-        await page.getByRole("button", { name: /replace all/i }).click();
-      });
-      await r.cp("find-replaced-all");
-      await r.step("close find", () => page.keyboard.press("Escape"));
-      await r.cp("find-closed");
       await r.step("undo", () => undo(page));
       await r.cp("after-undo");
       await r.step("redo", () => page.getByRole("button", { name: "Redo", exact: true }).click());

@@ -10,7 +10,6 @@ import {
   Redo2,
   RotateCw,
   Save,
-  Search,
   Trash2,
   Undo2,
   X,
@@ -32,7 +31,6 @@ type ToolRibbonProps = {
   selectedIds: string[];
   onExport: (format: ExportFormat) => void;
   onDeletePage: () => void;
-  onFindReplace: () => void;
   onHome: () => void;
   onInsertPage: () => void;
   onRedo: () => void;
@@ -56,8 +54,7 @@ export function ToolRibbon(props: ToolRibbonProps) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   // Escape closes the history dialog, matching the convention every other
-  // dialog in the app already follows (LinkPropertiesDialog, SignatureModal,
-  // FindReplaceDialog).
+  // dialog in the app already follows (LinkPropertiesDialog, SignatureModal).
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Escape" || !historyOpen) return;
     event.stopPropagation();
@@ -85,15 +82,6 @@ export function ToolRibbon(props: ToolRibbonProps) {
           Local workspace
         </span>
         <div className="tool-ribbon__document-actions" role="toolbar" aria-label="Document actions">
-          <button
-            className="icon-button"
-            aria-label="Find and replace"
-            disabled={props.disabled}
-            title="Find & replace"
-            onClick={props.onFindReplace}
-          >
-            <Search aria-hidden="true" />
-          </button>
           <Button size="sm" variant="primary" disabled={props.disabled} onClick={() => props.onExport("pdf")}>
             <Save aria-hidden="true" />
             Download PDF
