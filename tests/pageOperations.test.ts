@@ -21,6 +21,44 @@ function operation(id: string, pageIndex: number): TextOperation {
   };
 }
 
+function pageLink(id: string, pageIndex: number, targetPage: number): EditOperation {
+  return {
+    id,
+    type: "link",
+    pageIndex,
+    rect: { x: 10, y: 20, width: 100, height: 24 },
+    target: { kind: "page", pageIndex: targetPage },
+    createdAt: 1,
+  };
+}
+
+describe("page operations: internal link targets", () => {
+  const targetOf = (operation: EditOperation) =>
+    operation.type === "link" && operation.target.kind === "page" ? operation.target.pageIndex : undefined;
+
+  it("renumbers link targets when a page is inserted before them", () => {
+    const shifted = shiftOperationsForInsertedPage([pageLink("to-0", 0, 0), pageLink("to-3", 0, 3), pageLink("from-2", 2, 0)], 1);
+    expect(shifted.map((op) => [op.id, op.pageIndex, targetOf(op)])).toEqual([
+      ["to-0", 0, 0],
+      ["to-3", 0, 4],
+      ["from-2", 3, 0],
+    ]);
+  });
+
+  it("keeps an untouched link as the same object", () => {
+    const link = pageLink("to-0", 0, 0);
+    expect(shiftOperationsForInsertedPage([link], 3)[0]).toBe(link);
+  });
+
+  it("renumbers link targets after a deleted page and drops links to the deleted page", () => {
+    const shifted = shiftOperationsForDeletedPage([pageLink("to-1", 0, 1), pageLink("to-2", 0, 2), pageLink("to-0", 2, 0)], 1);
+    expect(shifted.map((op) => [op.id, op.pageIndex, targetOf(op)])).toEqual([
+      ["to-2", 0, 1],
+      ["to-0", 1, 0],
+    ]);
+  });
+});
+
 describe("page operations", () => {
   it("shifts overlays after an inserted page", () => {
     const shifted = shiftOperationsForInsertedPage([operation("a", 0), operation("b", 1), operation("c", 2)], 1);

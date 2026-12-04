@@ -13,6 +13,10 @@ import type {
   AnnotationOperation,
 } from "../../src/types/editor";
 
+/** `fc.record` whose objects have Object.prototype, like every editor value (pdf-lib rejects null-prototype args). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- forwards fast-check's own overloads
+export const record: typeof fc.record = ((model: any, options?: any) => fc.record(model, { ...options, noNullPrototype: true })) as typeof fc.record;
+
 /** Finite PDF-space coordinate on or near a Letter page. */
 export const coordinate = fc.double({ min: -50, max: 900, noNaN: true, noDefaultInfinity: true });
 export const positive = fc.double({ min: 0.5, max: 400, noNaN: true, noDefaultInfinity: true });
@@ -21,14 +25,9 @@ export const scaleArb = fc.double({ min: 0.1, max: 8, noNaN: true, noDefaultInfi
 /** Any double, including NaN, ±Infinity and -0: for "never throws / same as reference" checks. */
 export const anyDouble = fc.double();
 
-export const point: fc.Arbitrary<PdfPoint> = fc.record({ x: coordinate, y: coordinate });
+export const point: fc.Arbitrary<PdfPoint> = record({ x: coordinate, y: coordinate });
 
-export const rect: fc.Arbitrary<PdfRect> = fc.record({
-  x: coordinate,
-  y: coordinate,
-  width: positive,
-  height: positive,
-});
+export const rect: fc.Arbitrary<PdfRect> = record({ x: coordinate, y: coordinate, width: positive, height: positive });
 
 /**
  * Text items drawn from a few shared baselines and x origins so lines, restarts
@@ -45,19 +44,19 @@ export function textItems(options: { pages?: number; maxLength?: number; weird?:
     fc.double({ min: 0, max: 600, noNaN: true, noDefaultInfinity: true }),
   );
   const size = fc.oneof(fc.constantFrom(8, 10, 11, 12, 14, 24), fc.double({ min: 1, max: 72, noNaN: true }));
-  const finiteItem: fc.Arbitrary<TextItem> = fc.record(
+  const finiteItem: fc.Arbitrary<TextItem> = record(
     {
       str: fc.string({ minLength: 1, maxLength: 8 }),
       pageIndex: fc.integer({ min: 0, max: pages - 1 }),
-      rect: fc.record({ x, y: baseline, width: fc.double({ min: 0, max: 120, noNaN: true }), height: size }),
+      rect: record({ x, y: baseline, width: fc.double({ min: 0, max: 120, noNaN: true }), height: size }),
       fontSize: size,
     },
     { requiredKeys: ["str", "pageIndex", "rect"] },
   );
-  const weirdItem: fc.Arbitrary<TextItem> = fc.record({
+  const weirdItem: fc.Arbitrary<TextItem> = record({
     str: fc.string({ minLength: 1, maxLength: 4 }),
     pageIndex: fc.oneof(fc.integer({ min: 0, max: pages - 1 }), fc.constant(Number.NaN)),
-    rect: fc.record({ x: anyDouble, y: anyDouble, width: anyDouble, height: anyDouble }),
+    rect: record({ x: anyDouble, y: anyDouble, width: anyDouble, height: anyDouble }),
     fontSize: anyDouble,
   });
   const item = weird ? fc.oneof({ weight: 4, arbitrary: finiteItem }, { weight: 1, arbitrary: weirdItem }) : finiteItem;
@@ -71,20 +70,20 @@ const baseFields = {
   createdAt: fc.nat(),
 };
 
-export const whiteoutOperation: fc.Arbitrary<WhiteoutOperation> = fc.record({
+export const whiteoutOperation: fc.Arbitrary<WhiteoutOperation> = record({
   ...baseFields,
   type: fc.constant("whiteout" as const),
   color: fc.constant("#ffffff"),
 });
 
-export const redactionOperation: fc.Arbitrary<RedactionOperation> = fc.record({
+export const redactionOperation: fc.Arbitrary<RedactionOperation> = record({
   ...baseFields,
   type: fc.constant("redaction" as const),
   mode: fc.constantFrom("text" as const, "area" as const),
   fillColor: fc.constant("#000000"),
 });
 
-export const textOperation: fc.Arbitrary<TextOperation> = fc.record(
+export const textOperation: fc.Arbitrary<TextOperation> = record(
   {
     ...baseFields,
     type: fc.constant("text" as const),
@@ -99,7 +98,7 @@ export const textOperation: fc.Arbitrary<TextOperation> = fc.record(
   { requiredKeys: ["id", "pageIndex", "rect", "createdAt", "type", "text", "fontFamily", "fontSize", "color", "align"] },
 );
 
-export const inkOperation: fc.Arbitrary<InkOperation> = fc.record({
+export const inkOperation: fc.Arbitrary<InkOperation> = record({
   ...baseFields,
   type: fc.constant("ink" as const),
   points: fc.array(point, { minLength: 1, maxLength: 12 }),
@@ -107,7 +106,7 @@ export const inkOperation: fc.Arbitrary<InkOperation> = fc.record({
   strokeWidth: fc.double({ min: 0.5, max: 12, noNaN: true }),
 });
 
-export const lineShapeOperation: fc.Arbitrary<ShapeOperation> = fc.record({
+export const lineShapeOperation: fc.Arbitrary<ShapeOperation> = record({
   ...baseFields,
   type: fc.constant("shape" as const),
   kind: fc.constantFrom("line" as const, "arrow" as const),
@@ -117,7 +116,7 @@ export const lineShapeOperation: fc.Arbitrary<ShapeOperation> = fc.record({
   end: point,
 });
 
-export const calloutOperation: fc.Arbitrary<AnnotationOperation> = fc.record({
+export const calloutOperation: fc.Arbitrary<AnnotationOperation> = record({
   ...baseFields,
   type: fc.constant("annotation" as const),
   kind: fc.constant("callout" as const),
@@ -126,10 +125,10 @@ export const calloutOperation: fc.Arbitrary<AnnotationOperation> = fc.record({
   elbow: point,
 });
 
-export const pageLinkOperation: fc.Arbitrary<LinkOperation> = fc.record({
+export const pageLinkOperation: fc.Arbitrary<LinkOperation> = record({
   ...baseFields,
   type: fc.constant("link" as const),
-  target: fc.record({ kind: fc.constant("page" as const), pageIndex: fc.integer({ min: 0, max: 3 }) }),
+  target: record({ kind: fc.constant("page" as const), pageIndex: fc.integer({ min: 0, max: 3 }) }),
 });
 
 export const operation: fc.Arbitrary<EditOperation> = fc.oneof(

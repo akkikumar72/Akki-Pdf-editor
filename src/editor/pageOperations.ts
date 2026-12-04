@@ -54,22 +54,35 @@ function calloutLeaderIntersectsRect(operation: AnnotationOperation, rect: PdfRe
   return points.some((point) => pointInRect(point, rect)) || points.slice(1).some((point, index) => segmentIntersectsRect(points[index], point, rect));
 }
 
+/**
+ * Renumbers every page reference an operation holds: the page it sits on and,
+ * for an internal link, the page it jumps to. `remap` returns the new index,
+ * or null when that page no longer exists.
+ */
+function remapPageReferences(operations: EditOperation[], remap: (pageIndex: number) => number | null): EditOperation[] {
+  return operations.flatMap((operation) => {
+    const pageIndex = remap(operation.pageIndex);
+    if (pageIndex === null) return [];
+    if (operation.type === "link" && operation.target.kind === "page") {
+      const targetIndex = remap(operation.target.pageIndex);
+      // A link to a deleted page has nowhere left to go.
+      if (targetIndex === null) return [];
+      if (pageIndex === operation.pageIndex && targetIndex === operation.target.pageIndex) return [operation];
+      return [{ ...operation, pageIndex, target: { kind: "page" as const, pageIndex: targetIndex } }];
+    }
+    return [pageIndex === operation.pageIndex ? operation : { ...operation, pageIndex }];
+  });
+}
+
 export function shiftOperationsForInsertedPage(operations: EditOperation[], insertedPageIndex: number) {
-  return operations.map((operation) => (
-    operation.pageIndex >= insertedPageIndex
-      ? { ...operation, pageIndex: operation.pageIndex + 1 }
-      : operation
-  ));
+  return remapPageReferences(operations, (pageIndex) => (pageIndex >= insertedPageIndex ? pageIndex + 1 : pageIndex));
 }
 
 export function shiftOperationsForDeletedPage(operations: EditOperation[], deletedPageIndex: number) {
-  return operations
-    .filter((operation) => operation.pageIndex !== deletedPageIndex)
-    .map((operation) => (
-      operation.pageIndex > deletedPageIndex
-        ? { ...operation, pageIndex: operation.pageIndex - 1 }
-        : operation
-    ));
+  return remapPageReferences(operations, (pageIndex) => {
+    if (pageIndex === deletedPageIndex) return null;
+    return pageIndex > deletedPageIndex ? pageIndex - 1 : pageIndex;
+  });
 }
 
 /**

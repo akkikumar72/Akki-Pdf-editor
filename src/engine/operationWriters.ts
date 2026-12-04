@@ -177,24 +177,26 @@ export async function writeText(page: PDFPage, operation: TextOperation, opacity
   }
 
   const rect = operation.rect;
-  const textWidth = font.widthOfTextAtSize(cleanForPdfEncoding(operation.text), operation.fontSize);
-  const x =
-    operation.align === "center"
-      ? rect.x + Math.max(0, rect.width - textWidth) / 2
-      : operation.align === "right"
-        ? rect.x + Math.max(0, rect.width - textWidth)
-        : rect.x;
-  page.drawText(operation.text, {
-    x,
-    y: textBaselineDrawY(rect, operation.fontSize),
-    size: operation.fontSize,
-    font,
-    color: hexToRgb(operation.color),
-    opacity,
-    // The canvas uses `white-space: pre`: only explicit newlines wrap and a
-    // narrowed box lets the line overflow visibly. Omitting maxWidth keeps the
-    // exported layout identical instead of adding pdf-lib-only soft wrapping.
-    lineHeight: operation.fontSize,
+  // The canvas uses `white-space: pre` with `line-height: 1`: each explicit
+  // line break starts a new line one font size lower, aligned on its own.
+  // Every line is measured (the encodability probe) before any is drawn, so
+  // an unencodable line skips the whole operation instead of half-drawing it.
+  const lines = operation.text.split(/\r\n|[\n\f\r]/);
+  const widths = lines.map((line) => font.widthOfTextAtSize(cleanForPdfEncoding(line), operation.fontSize));
+  const baseline = textBaselineDrawY(rect, operation.fontSize);
+  lines.forEach((line, index) => {
+    const slack = Math.max(0, rect.width - widths[index]);
+    page.drawText(line, {
+      x: operation.align === "center" ? rect.x + slack / 2 : operation.align === "right" ? rect.x + slack : rect.x,
+      y: baseline - index * operation.fontSize,
+      size: operation.fontSize,
+      font,
+      color: hexToRgb(operation.color),
+      opacity,
+      // Omitting maxWidth keeps the exported layout identical to the canvas,
+      // where a narrowed box lets the line overflow visibly.
+      lineHeight: operation.fontSize,
+    });
   });
 }
 

@@ -61,13 +61,3 @@ export function duplicateOperation(operation: EditOperation): EditOperation {
 
   return duplicate;
 }
-
-export function moveOperationZ(operations: EditOperation[], id: string, direction: "forward" | "backward") {
-  const index = operations.findIndex((operation) => operation.id === id);
-  if (index < 0) return operations;
-  const target = direction === "forward" ? index + 1 : index - 1;
-  if (target < 0 || target >= operations.length) return operations;
-  const next = [...operations];
-  [next[index], next[target]] = [next[target], next[index]];
-  return next;
-}

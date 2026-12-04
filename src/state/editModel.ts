@@ -1,5 +1,5 @@
 import type { EditOperation, EditOperationPatch, OperationReplacement } from "../types/editor";
-import { moveOperationZ, translateOperation } from "../editor/selectionModel";
+import { translateOperation } from "../editor/selectionModel";
 import { createId } from "../utils/ids";
 
 export type DocumentSnapshot = {
@@ -39,7 +39,6 @@ export type EditAction =
   | { type: "remove-many"; ids: string[] }
   | { type: "replace-many"; replacements: OperationReplacement[]; label?: string }
   | { type: "select"; ids: string[]; additive?: boolean }
-  | { type: "z"; id: string; direction: "forward" | "backward" }
   | { type: "document-edit"; operations: EditOperation[]; label: string; beforeDocument: DocumentSnapshot }
   | { type: "undo"; currentDocument?: DocumentSnapshot }
   | { type: "redo"; currentDocument?: DocumentSnapshot }
@@ -109,6 +108,10 @@ function trimHistory(
   }
 }
 
+function sameItems<T>(a: readonly T[], b: readonly T[]) {
+  return a.length === b.length && a.every((item, index) => item === b[index]);
+}
+
 function commit(
   state: EditState,
   operations: EditOperation[],
@@ -116,10 +119,18 @@ function commit(
   label = "Edit",
   coalesceKey?: string,
 ): EditState {
+  // An action that changed nothing (removing or updating a missing id) must
+  // not leave an undo step that does nothing.
+  if (sameItems(operations, state.operations) && sameItems(selectedIds, state.selectedIds)) return state;
   const timestamp = Date.now();
   const previous = state.past[state.past.length - 1];
+  // After an undo the newest past entry belongs to an interrupted run, so a
+  // new edit starts its own step instead of reviving that run.
   const shouldCoalesce = Boolean(
-    coalesceKey && previous?.coalesceKey === coalesceKey && timestamp - previous.timestamp < 1400,
+    coalesceKey
+      && state.future.length === 0
+      && previous?.coalesceKey === coalesceKey
+      && timestamp - previous.timestamp < 1400,
   );
   const entry: EditHistoryEntry = shouldCoalesce && previous
     ? { ...previous, label, timestamp }
@@ -202,7 +213,11 @@ export function editReducer(state: EditState, action: EditAction): EditState {
       return commit(
         state,
         state.operations.map((operation) =>
-          operation.id === action.id ? ({ ...operation, ...action.patch } as EditOperation) : operation,
+          // The patch type already omits id and type; re-pinning them closes
+          // the hole for patches built through casts at runtime.
+          operation.id === action.id
+            ? ({ ...operation, ...action.patch, id: operation.id, type: operation.type } as EditOperation)
+            : operation,
         ),
         state.selectedIds,
         historyLabelForOperation(state.operations.find((operation) => operation.id === action.id), "Update edit"),
@@ -258,13 +273,15 @@ export function editReducer(state: EditState, action: EditAction): EditState {
         action.label ?? (replacedIds.length === 1 ? "Erase stroke" : `Erased ${replacedIds.length} strokes`),
       );
     }
-    case "select":
+    case "select": {
+      // Only live operations can be selected.
+      const existing = new Set(state.operations.map((operation) => operation.id));
+      const ids = action.ids.filter((id) => existing.has(id));
       return {
         ...state,
-        selectedIds: action.additive ? toggleSelection(state.selectedIds, action.ids) : [...action.ids],
+        selectedIds: action.additive ? toggleSelection(state.selectedIds, ids) : ids,
       };
-    case "z":
-      return commit(state, moveOperationZ(state.operations, action.id, action.direction), state.selectedIds, "Layer order");
+    }
     case "document-edit": {
       const entry: EditHistoryEntry = {
         id: createId("history"),

@@ -106,6 +106,21 @@ describe("export pipeline", () => {
     expect(sheet).toContain("&apos;=HYPERLINK(1)");
   });
 
+  it("strips characters XML forbids before neutralizing, so the workbook stays valid and no formula hides", () => {
+    const bytes = new ExportPipeline().toXlsxBytes(
+      [
+        { str: "\u0001=SUM(A1)", pageIndex: 0, rect: { x: 10, y: 700, width: 80, height: 12 } },
+        { str: "ok\uffff\ud800!", pageIndex: 0, rect: { x: 120, y: 700, width: 80, height: 12 } },
+      ],
+      [],
+    );
+    const sheet = strFromU8(unzipSync(bytes)["xl/worksheets/sheet1.xml"]);
+    expect(sheet).toContain(">&apos;=SUM(A1)<");
+    expect(sheet).toContain(">ok!<");
+    // eslint-disable-next-line no-control-regex -- asserting the control character is gone
+    expect(sheet).not.toMatch(/[\u0001\uffff\ud800]/);
+  });
+
   it("falls back to a placeholder row when no table-like text is detected", () => {
     const sheet = strFromU8(unzipSync(new ExportPipeline().toXlsxBytes([], []))["xl/worksheets/sheet1.xml"]);
     expect(sheet).toContain("No table-like text detected");

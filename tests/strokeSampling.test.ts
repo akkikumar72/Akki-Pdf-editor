@@ -100,4 +100,22 @@ describe("stroke sampling", () => {
     expect(committed[0]).toEqual({ x: 0, y: -20 });
     expect(committed.at(-1)).toEqual({ x: 99_999, y: 20 });
   });
+
+  it("keeps a smooth arc within the tolerance instead of flattening it into a polygon", () => {
+    const radius = 300;
+    const arc = Array.from({ length: 2_000 }, (_, index) => ({
+      x: radius * Math.cos((index / 2_000) * 2 * Math.PI),
+      y: radius * Math.sin((index / 2_000) * 2 * Math.PI),
+    }));
+    const simplified = simplifyStroke(arc);
+    const deviation = (point: { x: number; y: number }) => Math.min(...simplified.slice(1).map((end, index) => {
+      const start = simplified[index];
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const t = Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / (dx * dx + dy * dy)));
+      return Math.hypot(point.x - start.x - t * dx, point.y - start.y - t * dy);
+    }));
+    expect(Math.max(...arc.map(deviation))).toBeLessThanOrEqual(1.5 * Math.SQRT2);
+    expect(simplified.length).toBeLessThan(arc.length / 20);
+  });
 });

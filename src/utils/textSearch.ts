@@ -1,4 +1,5 @@
 import type { EditOperation, PdfRect, TextItem, TextOperation } from "../types/editor";
+import { sortInReadingOrder } from "./textRunGrouping";
 
 export type TextMatch = {
   pageIndex: number;
@@ -28,13 +29,6 @@ function matchRect(item: TextItem, startIndex: number, endIndex: number): PdfRec
   };
 }
 
-/** Document order for cycling: page, then top-to-bottom (PDF y is bottom-anchored), then left-to-right. */
-function compareReadingOrder(a: TextItem, b: TextItem) {
-  if (a.pageIndex !== b.pageIndex) return a.pageIndex - b.pageIndex;
-  const lineDelta = (b.rect.y + b.rect.height / 2) - (a.rect.y + a.rect.height / 2);
-  return Math.abs(lineDelta) > 2 ? lineDelta : a.rect.x - b.rect.x;
-}
-
 /**
  * Lowercase `value` for case-insensitive matching without ever changing its
  * length. Some case folds expand (Turkish "İ".toLowerCase() is two UTF-16
@@ -53,12 +47,31 @@ function foldForSearch(value: string): string {
 }
 
 /** Finds every occurrence of `query` across the given text items, case-insensitive by default. */
+// Find re-runs on every keystroke over the same memoized item list, so its
+// reading order and case folds are computed once per list and per item.
+const readingOrderCache = new WeakMap<readonly TextItem[], TextItem[]>();
+const foldCache = new WeakMap<TextItem, string>();
+
+function foldedText(item: TextItem) {
+  let folded = foldCache.get(item);
+  if (folded === undefined) {
+    folded = foldForSearch(item.str);
+    foldCache.set(item, folded);
+  }
+  return folded;
+}
+
 export function findMatches(textItems: TextItem[], query: string, options: FindOptions = {}): TextMatch[] {
   if (!query) return [];
   const needle = options.matchCase ? query : foldForSearch(query);
+  let ordered = readingOrderCache.get(textItems);
+  if (!ordered) {
+    ordered = sortInReadingOrder(textItems);
+    readingOrderCache.set(textItems, ordered);
+  }
   const matches: TextMatch[] = [];
-  for (const item of [...textItems].sort(compareReadingOrder)) {
-    const haystack = options.matchCase ? item.str : foldForSearch(item.str);
+  for (const item of ordered) {
+    const haystack = options.matchCase ? item.str : foldedText(item);
     let index = haystack.indexOf(needle);
     while (index !== -1) {
       const endIndex = index + needle.length;
