@@ -97,7 +97,7 @@ export function ToolHub({
             <h1>{section === "workspace" ? "Your document desk." : "Pick up where you left off."}</h1>
             <p>
               {section === "workspace"
-                ? "Edit, sign, and organize PDFs in your browser."
+                ? "Edit, annotate, and organize PDFs in your browser."
                 : "Your PDFs and edits, saved locally in this browser."}
             </p>
           </div>
