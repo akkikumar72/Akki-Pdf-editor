@@ -97,7 +97,6 @@ export function shiftOperationsForDeletedPage(operations: EditOperation[], delet
   return remapPageReferences(operations, afterDelete(deletedPageIndex));
 }
 
-/** What text extraction knows about one revision of the document. */
 export type ExtractedContent = { items: TextItem[]; links: ImportedLinkAnnotation[] };
 
 function remapExtractedPages(content: ExtractedContent, remap: (pageIndex: number) => number | null): ExtractedContent {
