@@ -438,7 +438,6 @@ const scenarios: Scenario[] = [
   },
 ];
 
-// ---------- comparison ----------
 async function pixelDiff(browser: Browser, a: Buffer, b: Buffer, diffPath: string) {
   const page = await browser.newPage();
   const result = await page.evaluate(
