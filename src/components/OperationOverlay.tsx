@@ -1,13 +1,11 @@
-import type { DocumentFonts, EditOperation } from "../types/editor";
+import type { EditOperation } from "../types/editor";
 import { resolveFont } from "../engine/fontResolver";
-import { SIGNATURE_FONTS } from "../editor/signatureFonts";
 import { describeLinkTarget } from "../editor/linkTarget";
-import { cssFamilyForFontKey, ensureEmbeddedFontLoaded } from "../engine/fontRegistry";
 import { NEW_TEXT_PLACEHOLDER } from "../editor/operationFactory";
 import { pdfRectToViewport } from "../utils/coordinates";
 import { textBaselineTopPaddingPx } from "../utils/textMetrics";
 import { caretRangeFromClientPoint, getLastPointerDownPoint } from "../utils/caret";
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef } from "react";
 import { safeImageSrc } from "../utils/safeImage";
 
 type OperationOverlayProps = {
@@ -19,7 +17,6 @@ type OperationOverlayProps = {
   dragging?: boolean;
   erasing?: boolean;
   moveModeActive?: boolean;
-  documentFonts?: DocumentFonts;
   onPointerDown: (id: string, event: React.PointerEvent<HTMLDivElement>) => void;
   onStartTextEdit?: (id: string) => void;
   onTextChange?: (id: string, text: string) => void;
@@ -50,7 +47,6 @@ function OperationOverlayComponent({
   dragging = false,
   erasing = false,
   moveModeActive = false,
-  documentFonts,
   onPointerDown,
   onStartTextEdit,
   onTextChange,
@@ -65,30 +61,6 @@ function OperationOverlayComponent({
   }
   wasEditing.current = Boolean(editing);
   const rect = pdfRectToViewport(operation.rect, pageHeight, scale);
-  const embeddedFontKey = operation.type === "text" ? operation.embeddedFontKey : undefined;
-  const embeddedFontBytes = embeddedFontKey ? documentFonts?.[embeddedFontKey]?.bytes : undefined;
-  const [embeddedFamily, setEmbeddedFamily] = useState<string | undefined>(
-    embeddedFontKey && embeddedFontBytes ? cssFamilyForFontKey(embeddedFontKey) : undefined,
-  );
-  const [embeddedReady, setEmbeddedReady] = useState(!embeddedFontKey || !embeddedFontBytes);
-
-  useEffect(() => {
-    if (!embeddedFontKey || !embeddedFontBytes) {
-      setEmbeddedFamily(undefined);
-      setEmbeddedReady(true);
-      return;
-    }
-    let cancelled = false;
-    setEmbeddedReady(false);
-    void ensureEmbeddedFontLoaded(embeddedFontKey, embeddedFontBytes).then((family) => {
-      if (cancelled) return;
-      setEmbeddedFamily(family);
-      setEmbeddedReady(true);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [embeddedFontKey, embeddedFontBytes]);
   const style = {
     left: rect.left,
     top: rect.top,
@@ -143,7 +115,6 @@ function OperationOverlayComponent({
   switch (operation.type) {
     case "text": {
       const baselinePadding = textBaselineTopPaddingPx(rect.height, operation.fontSize, scale);
-      const showText = embeddedReady;
       return (
         <div
           ref={textRef}
@@ -155,16 +126,7 @@ function OperationOverlayComponent({
           tabIndex={selected ? 0 : undefined}
           style={{
             ...style,
-            // Gate on `embeddedFontKey` (props), not just `embeddedFamily` (state).
-            // When the user picks a catalog font, the update clears `embeddedFontKey`
-            // in the same render — but `embeddedFamily` stays stale until the effect
-            // runs. Preferring the stale face would leave the overlay looking unchanged
-            // after an Inspector/toolbar font change (tooltip preview hid the bug by
-            // clearing the key in its live patch too).
-            fontFamily: [
-              embeddedFontKey && embeddedFamily ? `"${embeddedFamily}"` : null,
-              operation.cssFontFamily ?? resolveFont(operation.fontFamily).cssFamily,
-            ].filter(Boolean).join(", "),
+            fontFamily: resolveFont(operation.fontFamily).cssFamily,
             fontSize: operation.fontSize * scale,
             fontWeight: operation.fontWeight ?? (operation.bold ? 700 : 400),
             fontStyle: operation.fontStyle ?? (operation.italic ? "italic" : "normal"),
@@ -181,7 +143,7 @@ function OperationOverlayComponent({
                 ? operation.whiteoutColor ?? "#fff"
                 : "transparent",
             paddingTop: baselinePadding,
-            opacity: showText ? (operation.opacity ?? 1) : 0,
+            opacity: operation.opacity ?? 1,
           }}
           onPointerDown={handlePointerDown}
           onDoubleClick={(event) => {
@@ -243,28 +205,6 @@ function OperationOverlayComponent({
     case "image": {
       const src = safeImageSrc(operation.dataUrl);
       return <div className={className} style={style} onPointerDown={handlePointerDown}>{src ? <img src={src} alt="" draggable={false} /> : null}</div>;
-    }
-
-    case "signature": {
-      // Handwriting faces come from the signature studio's own catalog; a
-      // legacy family saved before the studio existed still resolves through
-      // the general font stack.
-      const signatureFamily =
-        SIGNATURE_FONTS.find((font) => font.label === operation.fontFamily)?.cssFamily ??
-        resolveFont(operation.fontFamily).cssFamily;
-      return (
-        <div
-          className={className}
-          style={{
-            ...style,
-            color: operation.color,
-            fontFamily: signatureFamily,
-          }}
-          onPointerDown={handlePointerDown}
-        >
-          {operation.mode === "image" ? (safeImageSrc(operation.value) ? <img src={safeImageSrc(operation.value)} alt="Signature" draggable={false} /> : null) : operation.value}
-        </div>
-      );
     }
 
     case "stamp":
@@ -453,53 +393,6 @@ function OperationOverlayComponent({
           {operation.imported ? null : <span>{describeLinkTarget(operation.target)}</span>}
         </div>
       );
-
-    case "form-field": {
-      const fieldStyle = {
-        ...style,
-        color: operation.textColor ?? "#111827",
-        background: operation.fillColor ?? "#ffffff",
-        borderColor: operation.borderColor ?? "#94a3b8",
-        borderWidth: operation.borderStyle === "underline" ? 0 : Math.max(0, (operation.borderWidth ?? 1) * scale),
-        borderBottomWidth: operation.borderStyle === "underline" ? Math.max(0, (operation.borderWidth ?? 1) * scale) : undefined,
-        borderStyle: operation.borderStyle === "dashed" ? "dashed" : "solid",
-        fontFamily: resolveFont(operation.fontFamily).cssFamily,
-        fontSize: Math.max(9, (operation.fontSize ?? 11) * scale),
-        textAlign: operation.align ?? "left",
-        transform: operation.rotation ? `rotate(${operation.rotation}deg)` : undefined,
-      } as const;
-      let content: ReactNode;
-      if (operation.kind === "checkbox") {
-        content = <span className="operation__form-choice" aria-hidden="true">{operation.checked ? "✓" : ""}</span>;
-      } else if (operation.kind === "radio") {
-        content = <span className="operation__form-radio" aria-hidden="true">{operation.checked ? "●" : ""}</span>;
-      } else if (operation.kind === "dropdown") {
-        content = <><span>{operation.value || operation.options?.[0] || operation.name}</span><span aria-hidden="true">⌄</span></>;
-      } else if (operation.kind === "listbox") {
-        const visible = operation.options?.slice(0, 4) ?? [];
-        content = visible.length
-          ? <span className="operation__form-list">{visible.map((option) => <span key={option} className={operation.selectedValues?.includes(option) ? "is-selected" : ""}>{option}</span>)}</span>
-          : <span>{operation.name}</span>;
-      } else if (operation.kind === "button") {
-        content = <strong>{operation.buttonLabel || "Button"}</strong>;
-      } else if (operation.kind === "signature") {
-        content = <span className="operation__form-placeholder">Sign here</span>;
-      } else if (operation.kind === "date") {
-        content = <><span>{operation.value || operation.dateFormat || "yyyy-MM-dd"}</span><span aria-hidden="true">▣</span></>;
-      } else {
-        content = <span className={operation.value ? "" : "operation__form-placeholder"}>{operation.value || operation.name}</span>;
-      }
-      return (
-        <div
-          className={`${className} operation--form-field operation--form-${operation.kind}${operation.readOnly ? " is-read-only" : ""}${operation.required ? " is-required" : ""}`}
-          style={fieldStyle}
-          title={operation.tooltip || operation.name}
-          onPointerDown={handlePointerDown}
-        >
-          {content}
-        </div>
-      );
-    }
 
     case "form-mark": {
       const glyph = operation.mark === "check" ? "\u2713" : operation.mark === "cross" ? "\u2717" : "\u25CF";

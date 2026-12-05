@@ -11,7 +11,6 @@ The layout family is **Workbench**, retaining the functional sidebar and canvas.
 - `tokens.css`: active palette, type pairing, navigation colors, and logo colors.
 - `src/styles/tokens.css`: base spacing, type sizes, motion, semantic status colors, PDF selection chrome, and font imports.
 - `src/styles/studio.css`: home and editor presentation.
-- `src/styles/pricing.css`: supporting pricing screens, consuming the same palette.
 - `public/favicon.svg`: the existing folded mark in the theme's sRGB equivalents.
 
 The root theme sheet is loaded after the base tokens and before component styles. New theme colors belong in the root token file. Use the existing named tokens in components.
@@ -21,7 +20,6 @@ The root theme sheet is loaded after the base tokens and before component styles
 - Display and wordmark: Playfair Display, 500 to 700. Italics are reserved for short emphasis.
 - Body and controls: Geist, 400 to 700. Keep dense tool labels in sans serif.
 - Metadata and keyboard shortcuts: Geist Mono.
-- Handwriting font choices remain available inside the signature tool. They are document content, not interface typography.
 
 ## Composition and interaction
 

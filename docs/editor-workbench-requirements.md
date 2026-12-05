@@ -15,7 +15,7 @@ validated application behavior.
 2. The secondary toolbar exposes only controls relevant to the active tool or
    current selection.
 3. Page gestures are predictable:
-   - Click to place text, marks, stamps, images, and form controls.
+   - Click to place text, marks, stamps, and images.
    - Drag to create regions, shapes, callouts, links, and freehand strokes.
    - Select source text before entering inline edit mode.
 4. Selection always has visible bounds and appropriate handles.
@@ -31,7 +31,6 @@ validated application behavior.
 | Undo and Redo        | Move backward or forward through overlay and document edits without interfering with native text-input history.                                     | Main toolbar buttons and platform keyboard shortcuts                              | Implemented                                 |
 | Add Text             | Click to place a selected placeholder and replace it with typed content. Abandoned placeholders are discarded.                                      | Font, size, weight, italic, color, alignment, link, move, duplicate, delete, Done | Implemented                                 |
 | Edit Text            | First click selects a detected source run. A second stationary click enters inline editing while preserving recoverable typography and color.       | Font, size, weight, italic, color, delete, Done                                   | Implemented with source-PDF limits          |
-| Signature            | Create typed, drawn, or uploaded signatures and reuse saved signatures.                                                                             | Type, Draw, Upload, color, font, Undo, Cancel, Done                               | Implemented                                 |
 | Redact Text          | Snap a visual redaction to intersected text runs.                                                                                                   | Fill, outline, opacity, overlay text                                              | Implemented as visual coverage              |
 | Redact Area          | Drag a free redaction rectangle.                                                                                                                    | Fill, outline, opacity, overlay text                                              | Implemented as visual coverage              |
 | Whiteout             | Drag an opaque white rectangle that covers page content without claiming secure removal.                                                            | Selection, move, resize, duplicate, delete                                        | Implemented as visual coverage              |
@@ -46,7 +45,6 @@ validated application behavior.
 | Stamp                | Insert a labeled stamp with optional date formatting.                                                                                               | Label, date style, color, opacity                                                 | Implemented                                 |
 | Note                 | Place a text note annotation and keep its note content editable through Properties.                                                                 | Text, color, opacity, duplicate, delete                                           | Implemented                                 |
 | Link                 | Draw or edit a link targeting a web URL, email address, phone number, or internal page. All targets pass through URL sanitization.                  | Target kind, target value, delete, close                                          | Implemented                                 |
-| Forms                | Place interactive text, multiline, dropdown, option-list, checkbox, radio, button, date, and signature-placeholder fields.                          | Value, default, options, required, appearance, behavior                           | Implemented with known signature limits     |
 | Page and View        | Insert or delete pages, remove selected operations, zoom, rotate the view, and rotate a page permanently.                                           | Compact utility controls                                                          | Implemented                                 |
 
 ## Toolbar and layout requirements
@@ -70,8 +68,6 @@ validated application behavior.
   glyphs may require a fallback.
 - Redaction currently covers content visually. It must never be presented as
   irreversible sanitization until exported bytes are proven unrecoverable.
-- Signature form controls are text placeholders, not cryptographic signature
-  fields.
 - Eraser thickness is fixed.
 - Callout text is edited through Properties instead of opening a rich-text
   editor immediately after placement.
@@ -81,9 +77,8 @@ validated application behavior.
 ## Planned improvements
 
 1. Build a verified secure-redaction pipeline that removes underlying content.
-2. Add a genuine PDF signature field with clear signing semantics.
-3. Add adjustable eraser thickness and direct callout rich-text entry.
-4. Consolidate shared color, opacity, border, font, alignment, note, duplicate,
+2. Add adjustable eraser thickness and direct callout rich-text entry.
+3. Consolidate shared color, opacity, border, font, alignment, note, duplicate,
    and delete controls into reusable contextual-toolbar primitives.
 5. Expand browser coverage for activation, creation, selection, cancellation,
    history, session restore, and exported results.
@@ -101,7 +96,7 @@ validated application behavior.
 - Contextual controls remain accessible at narrow viewport widths.
 - Controls have stable accessible names, keyboard focus order, and menu-expanded
   state.
-- A saved and reopened PDF preserves visible edits, targets, form metadata, crop
+- A saved and reopened PDF preserves visible edits, targets, crop
   boxes, and annotation geometry.
 - Exported documents are checked in multiple independent desktop and browser PDF
   readers before cross-reader fidelity is considered complete.

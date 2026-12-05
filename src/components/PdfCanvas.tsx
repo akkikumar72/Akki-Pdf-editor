@@ -1,8 +1,9 @@
 import { Document, Page } from "react-pdf";
+import "./pdfjsWorker";
+import { revisionKey } from "./pdfRevision";
 import { Copy, Crop, ImagePlus, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
-  DocumentFonts,
   EditOperation, EditOperationPatch,
   EditorTool,
   InkOperation,
@@ -27,23 +28,15 @@ import {
   describeInlineInput,
   NEW_TEXT_PLACEHOLDER,
 } from "../editor/operationFactory";
-import { registerEmbeddedFont } from "../engine/fontRegistry";
 import { TOOL_BY_ID } from "../editor/toolRegistry";
 import { duplicateOperation as cloneOperation, translateOperation } from "../editor/selectionModel";
-import {
-  createSignatureOperation,
-  signaturePayloadFromDraft,
-  type SignatureDraft,
-} from "../editor/signaturePlacement";
 import { CanvasHintBanner } from "./CanvasHintBanner";
 import { InlineInputPopover, type PendingInputRequest } from "./InlineInputPopover";
 import { LinkPropertiesDialog, type LinkDialogRequest } from "./LinkPropertiesDialog";
 import { createLinkOperation } from "../editor/linkTarget";
-import { SignatureModal } from "./SignatureModal";
-import { SignaturePicker } from "./SignaturePicker";
-import { useTextPreview, useTextPreviewDispatch } from "../state/textPreviewContext";
 import { pdfPointToViewport, pdfRectToViewport, viewportPointToPdf, viewportRectToPdf } from "../utils/coordinates";
 import { sampleTextBackgroundColor, sampleTextColor, sampleTextFontWeight } from "../utils/canvasTextStyleSampling";
+import { readFileAsDataUrl } from "../utils/download";
 import { validateImageFile } from "../utils/fileValidation";
 import { createId } from "../utils/ids";
 import {
@@ -52,7 +45,6 @@ import {
   IMAGE_PLACEMENT_MAX,
   loadImageSize,
 } from "../utils/imageSizing";
-import { deleteSignature, listSignatures, saveSignature, type SavedSignature } from "../utils/storage";
 import { findNearbyTextRunForStyle, groupEditableTextRuns } from "../utils/textRunGrouping";
 import { annotationRectsForClick, annotationRectsForMarquee } from "../utils/textSelection";
 import { viewportRectsOverlap } from "../utils/textMetrics";
@@ -67,18 +59,14 @@ type PdfCanvasProps = {
   /** Prevents canvas/context actions while document bytes are being replaced. */
   disabled?: boolean;
   document: LoadedPdf;
-  documentFonts?: DocumentFonts;
   operations: EditOperation[];
   pageIndex: number;
   pageSize?: { width: number; height: number };
   rotation: number;
   scale: number;
-  /** Current Find & Replace match to flag on the page (pink rect), if any. */
-  searchHighlight?: { pageIndex: number; rect: PdfRect } | null;
   selectedIds: string[];
   stageRef: MutableRefObject<HTMLDivElement | null>;
   textItems: TextItem[];
-  onDocumentLoad?: (proxy: unknown) => void;
   /** Reports how many operations are moving in the live drag (0 when idle), for the "Moving N objects" status. */
   onDraggingChange?: (count: number) => void;
   onNotice?: (message: string) => void;
@@ -143,10 +131,6 @@ function isTextAnnotationTool(tool: EditorTool): tool is "highlight" | "strikeou
 }
 
 function isResizableOperation(operation: EditOperation) {
-  // Rotated form fields keep their selection ring on the transformed overlay.
-  // The current resize math is page-axis aligned, so showing those handles would
-  // promise a local-axis resize it cannot perform safely.
-  if (operation.type === "form-field" && operation.rotation) return false;
   if (operation.type === "text") return true;
   if (operation.type === "shape") return true;
   if (operation.type === "annotation") return operation.kind === "highlight" || operation.kind === "note" || operation.kind === "callout";
@@ -194,30 +178,18 @@ function createInkFragment(
   return { ...operation, id: createId("ink"), points: normalizedPoints, rect };
 }
 
-function readFileAsDataUrl(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error);
-    reader.onload = () => resolve(String(reader.result));
-    reader.readAsDataURL(file);
-  });
-}
-
 export function PdfCanvas({
   activeTool,
   disabled = false,
   document,
-  documentFonts,
   operations,
   pageIndex,
   pageSize,
   rotation,
   scale,
-  searchHighlight,
   selectedIds,
   stageRef,
   textItems,
-  onDocumentLoad,
   onDraggingChange,
   onNotice,
   onOperationAdd,
@@ -232,8 +204,6 @@ export function PdfCanvas({
   propertiesOpen = false,
   onPropertiesOpen,
 }: PdfCanvasProps) {
-  const textPreview = useTextPreview();
-  const previewTextOperation = useTextPreviewDispatch();
   const imageInputRef = useRef<HTMLInputElement>(null);
   const pendingImagePoint = useRef<PdfPoint | null>(null);
   const [pendingImage, setPendingImage] = useState<{
@@ -243,11 +213,6 @@ export function PdfCanvas({
     height: number;
   } | null>(null);
   const [ghostPoint, setGhostPoint] = useState<PdfPoint | null>(null);
-  const [signatureRequest, setSignatureRequest] = useState<{
-    point: PdfPoint;
-    saved: SavedSignature[];
-    view: "chooser" | "modal";
-  } | null>(null);
   const [hintVisible, setHintVisible] = useState(false);
   const [moveModeOperationId, setMoveModeOperationId] = useState<string | undefined>();
   const [editingTextId, setEditingTextId] = useState<string | undefined>();
@@ -282,10 +247,6 @@ export function PdfCanvas({
   const canPickExistingText = isPageRendered && activeTool === "select";
   const pdfFile = useMemo(() => ({ data: document.bytes.slice() }), [document.bytes]);
   const editableTextRuns = useMemo(() => groupEditableTextRuns(textItems), [textItems]);
-  const searchHighlightRect =
-    searchHighlight && searchHighlight.pageIndex === pageIndex
-      ? pdfRectToViewport(searchHighlight.rect, pageHeight, scale)
-      : undefined;
   const suppressedSourceRects = useMemo(
     () =>
       operations
@@ -303,11 +264,10 @@ export function PdfCanvas({
     setEditingTextId(undefined);
     setSelectedSourceTextKey(undefined);
     // The popover's anchor is a viewport rect for the page/scale it opened at, so
-    // it goes stale the moment any of those change. Same for the signature
-    // picker's anchor and the image ghost's viewport position.
+    // it goes stale the moment any of those change. Same for the image
+    // ghost's viewport position.
     setPendingInput(null);
     setPendingLink(null);
-    setSignatureRequest(null);
     setPendingImage(null);
     setGhostPoint(null);
     setCropSelection(null);
@@ -320,7 +280,6 @@ export function PdfCanvas({
     if (activeTool !== "select") setSelectedSourceTextKey(undefined);
     setPendingInput(null);
     setPendingLink(null);
-    setSignatureRequest(null);
     setPendingImage(null);
     setGhostPoint(null);
     setCropSelection(null);
@@ -489,11 +448,6 @@ export function PdfCanvas({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [disabled, selectedIds, editingTextId, onOperationsRemove]);
 
-  useEffect(() => {
-    if (!documentFonts) return;
-    for (const info of Object.values(documentFonts)) registerEmbeddedFont(info.key, info.bytes);
-  }, [documentFonts]);
-
   const finalizeCreatedOperations = (nextOperations: EditOperation[]) => {
     for (const operation of nextOperations) onOperationAdd(operation);
     const createdText = nextOperations.find(
@@ -518,19 +472,6 @@ export function PdfCanvas({
     clickPoint?: { x: number; y: number },
     lineGesture?: { start: PdfPoint; current: PdfPoint },
   ) => {
-    if (activeTool === "signature") {
-      // The signature tool routes through the signature studio: saved
-      // signatures get a one-click picker, otherwise the modal opens directly.
-      const point = { x: viewportRect.left, y: viewportRect.top };
-      let saved: SavedSignature[] = [];
-      try {
-        saved = await listSignatures();
-      } catch {
-        saved = [];
-      }
-      setSignatureRequest({ point, saved, view: saved.length > 0 ? "chooser" : "modal" });
-      return;
-    }
     if (activeTool === "link") {
       // The link tool routes through the kind-aware properties dialog instead
       // of the generic inline popover.
@@ -608,7 +549,7 @@ export function PdfCanvas({
         }),
       );
 
-    const inputRequest = describeInlineInput(activeTool, operations);
+    const inputRequest = describeInlineInput(activeTool);
     if (inputRequest) {
       setPendingInput({
         ...inputRequest,
@@ -648,18 +589,6 @@ export function PdfCanvas({
         : undefined,
       onCancel: () => setPendingLink(null),
     });
-  };
-
-  const previewOperation = (operation: EditOperation): EditOperation => {
-    if (operation.type !== "text" || textPreview?.id !== operation.id) return operation;
-    return { ...operation, ...textPreview.patch };
-  };
-
-  const placeSignature = async (draft: SignatureDraft, point: PdfPoint) => {
-    const payload = await signaturePayloadFromDraft(draft);
-    const operation = createSignatureOperation({ payload, point, pageIndex, pageHeight, scale });
-    onOperationAdd(operation);
-    onOperationSelect([operation.id]);
   };
 
   const onImageToolClick = (point: { x: number; y: number }) => {
@@ -1016,12 +945,9 @@ export function PdfCanvas({
 
   const isEditingSelectedText =
     selectedOperation?.type === "text" && editingTextId === selectedOperation.id;
-  const selectedToolbarProps = selectedOperation && liveSelectedOperation
+  const selectedToolbarProps = selectedOperation
     ? {
         operation: selectedOperation,
-        pageWidth,
-        rect: pdfRectToViewport(liveSelectedOperation.rect, pageHeight, scale),
-        scale,
         moveModeActive: moveModeOperationId === selectedOperation.id,
         onDelete: onOperationRemove,
         onDuplicate: (operation: EditOperation) => onOperationAdd(cloneOperation(operation)),
@@ -1030,7 +956,6 @@ export function PdfCanvas({
           setMoveModeOperationId((current) =>
             current === selectedOperation.id ? undefined : selectedOperation.id),
         onProperties: onPropertiesOpen,
-        onTextPreview: previewTextOperation,
         onUpdate: onOperationUpdate,
       }
     : undefined;
@@ -1071,7 +996,6 @@ export function PdfCanvas({
         ) : selectedToolbarProps ? (
           <FloatingOperationToolbar
             {...selectedToolbarProps}
-            variant="contextual"
             onDone={isEditingSelectedText ? handleTextCommit : undefined}
           />
         ) : selectedPageOperations.length > 1 ? (
@@ -1124,9 +1048,9 @@ export function PdfCanvas({
           onClick={handleStageClick}
         >
           <Document
+            key={revisionKey(document.bytes)}
             file={pdfFile}
             loading={<div className="pdf-loading">Rendering PDF...</div>}
-            onLoadSuccess={onDocumentLoad}
           >
             <Page
               pageNumber={pageIndex + 1}
@@ -1249,19 +1173,6 @@ export function PdfCanvas({
 
           {selectDraw ? <div className="select-marquee" aria-hidden="true" style={marqueeRect(selectDraw)} /> : null}
 
-          {searchHighlightRect ? (
-            <div
-              className="search-match-highlight"
-              aria-hidden="true"
-              style={{
-                left: searchHighlightRect.left,
-                top: searchHighlightRect.top,
-                width: searchHighlightRect.width,
-                height: searchHighlightRect.height,
-              }}
-            />
-          ) : null}
-
           <div className="operation-layer">
             {operations.map((operation) => {
               if (operation.type !== "text" || !operation.sourceCoverRect) return null;
@@ -1310,9 +1221,8 @@ export function PdfCanvas({
             {operations.map((operation) => (
               <OperationOverlay
                 key={operation.id}
-                operation={previewOperation(gestureOverride(operation))}
+                operation={gestureOverride(operation)}
                 editing={editingTextId === operation.id}
-                documentFonts={documentFonts}
                 pageHeight={pageHeight}
                 scale={scale}
                 selected={selectedIds.includes(operation.id)}
@@ -1365,28 +1275,6 @@ export function PdfCanvas({
             </div>
           ) : null}
 
-          {signatureRequest?.view === "chooser" ? (
-            <SignaturePicker
-              anchor={{ left: signatureRequest.point.x, top: signatureRequest.point.y, width: 1, height: 1 }}
-              pageWidth={pageWidth}
-              scale={scale}
-              signatures={signatureRequest.saved}
-              onCancel={() => setSignatureRequest(null)}
-              onChoose={(saved) => {
-                setSignatureRequest(null);
-                void placeSignature(saved, signatureRequest.point);
-              }}
-              onCreateNew={() => setSignatureRequest({ ...signatureRequest, view: "modal" })}
-              onDelete={(id) => {
-                void deleteSignature(id).catch(() => onNotice?.("Could not delete that saved signature."));
-                setSignatureRequest({
-                  ...signatureRequest,
-                  saved: signatureRequest.saved.filter((signature) => signature.id !== id),
-                });
-              }}
-            />
-          ) : null}
-
           <input
             ref={imageInputRef}
             type="file"
@@ -1432,22 +1320,6 @@ export function PdfCanvas({
           />
         </div>
       </div>
-
-      {signatureRequest?.view === "modal" ? (
-        <SignatureModal
-          onCancel={() => setSignatureRequest(null)}
-          onNotice={onNotice}
-          onSave={(draft, saveForReuse) => {
-            const point = signatureRequest.point;
-            setSignatureRequest(null);
-            if (saveForReuse) {
-              void saveSignature({ id: createId("sig"), createdAt: Date.now(), ...draft }).catch(() =>
-                onNotice?.("Could not save the signature for reuse."));
-            }
-            void placeSignature(draft, point);
-          }}
-        />
-      ) : null}
 
       {activeTool !== "select" && !editingTextId && !drag && !resize && !cropSelection && (hintVisible || draw || inkDraw || eraseDraw) ? (
         <CanvasHintBanner tool={activeTool} drawing={Boolean(draw || inkDraw || eraseDraw)} />

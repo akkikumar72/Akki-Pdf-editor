@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  extractedContentAfterDelete,
+  extractedContentAfterInsert,
   remapOperationsForCroppedPages,
   shiftOperationsForDeletedPage,
   shiftOperationsForInsertedPage,
 } from "../src/editor/pageOperations";
-import type { EditOperation, TextOperation } from "../src/types/editor";
+import type { EditOperation, TextItem, TextOperation } from "../src/types/editor";
 
 function operation(id: string, pageIndex: number): TextOperation {
   return {
@@ -20,6 +22,44 @@ function operation(id: string, pageIndex: number): TextOperation {
     createdAt: 1,
   };
 }
+
+function pageLink(id: string, pageIndex: number, targetPage: number): EditOperation {
+  return {
+    id,
+    type: "link",
+    pageIndex,
+    rect: { x: 10, y: 20, width: 100, height: 24 },
+    target: { kind: "page", pageIndex: targetPage },
+    createdAt: 1,
+  };
+}
+
+describe("page operations: internal link targets", () => {
+  const targetOf = (operation: EditOperation) =>
+    operation.type === "link" && operation.target.kind === "page" ? operation.target.pageIndex : undefined;
+
+  it("renumbers link targets when a page is inserted before them", () => {
+    const shifted = shiftOperationsForInsertedPage([pageLink("to-0", 0, 0), pageLink("to-3", 0, 3), pageLink("from-2", 2, 0)], 1);
+    expect(shifted.map((op) => [op.id, op.pageIndex, targetOf(op)])).toEqual([
+      ["to-0", 0, 0],
+      ["to-3", 0, 4],
+      ["from-2", 3, 0],
+    ]);
+  });
+
+  it("keeps an untouched link as the same object", () => {
+    const link = pageLink("to-0", 0, 0);
+    expect(shiftOperationsForInsertedPage([link], 3)[0]).toBe(link);
+  });
+
+  it("renumbers link targets after a deleted page and drops links to the deleted page", () => {
+    const shifted = shiftOperationsForDeletedPage([pageLink("to-1", 0, 1), pageLink("to-2", 0, 2), pageLink("to-0", 2, 0)], 1);
+    expect(shifted.map((op) => [op.id, op.pageIndex, targetOf(op)])).toEqual([
+      ["to-2", 0, 1],
+      ["to-0", 1, 0],
+    ]);
+  });
+});
 
 describe("page operations", () => {
   it("shifts overlays after an inserted page", () => {
@@ -287,4 +327,23 @@ describe("page operations", () => {
     });
   });
 
+});
+
+describe("page operations: extracted content", () => {
+  const text = (str: string, pageIndex: number): TextItem => ({ str, pageIndex, rect: { x: 10, y: 700, width: 40, height: 12 } });
+  const link = (pageIndex: number) => ({ pageIndex, rect: { x: 0, y: 0, width: 5, height: 5 }, target: { kind: "page" as const, pageIndex: 0 } });
+
+  it("shifts text and links after an inserted page and keeps untouched entries as the same objects", () => {
+    const first = text("a", 0);
+    const content = extractedContentAfterInsert({ items: [first, text("b", 1)], links: [link(1)] }, 1);
+    expect(content.items.map((item) => [item.str, item.pageIndex])).toEqual([["a", 0], ["b", 2]]);
+    expect(content.items[0]).toBe(first);
+    expect(content.links.map((entry) => entry.pageIndex)).toEqual([2]);
+  });
+
+  it("drops the deleted page's text and links and shifts the rest down", () => {
+    const content = extractedContentAfterDelete({ items: [text("a", 0), text("b", 1), text("c", 2)], links: [link(1), link(2)] }, 1);
+    expect(content.items.map((item) => [item.str, item.pageIndex])).toEqual([["a", 0], ["c", 1]]);
+    expect(content.links.map((entry) => entry.pageIndex)).toEqual([1]);
+  });
 });

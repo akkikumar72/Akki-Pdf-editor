@@ -23,11 +23,9 @@ describe("AkkivoLogo", () => {
     expect(screen.getByText("Akkivo")).toBeInTheDocument();
   });
 
-  it("hides the wordmark and joins className without extras", () => {
-    render(<AkkivoLogo showWordmark={false} />);
-    const button = screen.getByRole("button");
-    expect(button.className).toBe("akkivo-logo");
-    expect(screen.queryByText("Akkivo")).not.toBeInTheDocument();
+  it("joins className without extras", () => {
+    render(<AkkivoLogo />);
+    expect(screen.getByRole("button").className).toBe("akkivo-logo");
   });
 });
 
@@ -40,10 +38,9 @@ describe("AkkivoLogoLink", () => {
     expect(screen.getByText("Akkivo")).toBeInTheDocument();
   });
 
-  it("hides the wordmark and joins className without extras", () => {
-    const { container } = render(<AkkivoLogoLink showWordmark={false} />);
+  it("joins className without extras", () => {
+    const { container } = render(<AkkivoLogoLink />);
     const link = container.querySelector("a") as HTMLAnchorElement;
     expect(link.className).toBe("akkivo-logo");
-    expect(screen.queryByText("Akkivo")).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { COPYRIGHT_HOLDER, LICENSE_URL, SOURCE_LINK_LABEL, SOURCE_VERSION_URL } from "../config/pricing";
+import { COPYRIGHT_HOLDER, LICENSE_URL, SOURCE_LINK_LABEL, SOURCE_VERSION_URL } from "../config/source";
 
 export function LegalNotice() {
   return (

@@ -37,6 +37,22 @@ describe("ErrorBoundary", () => {
     );
   });
 
+  it("shows the fallback when a falsy value is thrown", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const swallow = (event: ErrorEvent) => event.preventDefault();
+    window.addEventListener("error", swallow);
+    const ThrowsZero = (): never => {
+      throw 0;
+    };
+    render(
+      <ErrorBoundary>
+        <ThrowsZero />
+      </ErrorBoundary>,
+    );
+    window.removeEventListener("error", swallow);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+  });
+
   it("reloads the page from the fallback action", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const reload = vi.fn();

@@ -23,10 +23,6 @@ describe("toolHints", () => {
     expect(getToolHint("freehand-highlight")?.drawing).toContain("freehand");
     expect(getToolHint("callout")?.drawing).toContain("callout");
     expect(getToolHint("mark-cross")?.armed).toContain("page center");
-    for (const tool of ["form-listbox", "form-checkbox", "form-button", "form-date"] as const) {
-      expect(getToolHint(tool)?.armed).toBeTruthy();
-      expect(getToolHint(tool)?.drawing).toContain("Click and drag");
-    }
   });
 
   it("returns undefined for tools without a hint", () => {

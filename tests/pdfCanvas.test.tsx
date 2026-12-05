@@ -2,7 +2,6 @@ import { act, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
-  DocumentFonts,
   EditOperation,
   InkOperation,
   LoadedPdf,
@@ -14,21 +13,10 @@ import type {
 // ---------------------------------------------------------------------------
 // react-pdf mock: render the real DOM classes PdfCanvas queries against
 // (.react-pdf__Page__canvas + .react-pdf__Page__textContent), invoke the
-// document/page success callbacks so onDocumentLoad + setIsPageRendered fire.
+// page success callback so setIsPageRendered fires.
 // ---------------------------------------------------------------------------
 vi.mock("react-pdf", () => {
-  const Document = ({
-    children,
-    onLoadSuccess,
-  }: {
-    children?: ReactNode;
-    onLoadSuccess?: (pdf: { numPages: number }) => void;
-  }) => {
-    useEffect(() => {
-      onLoadSuccess?.({ numPages: 3 });
-    }, [onLoadSuccess]);
-    return <div data-testid="rpdf-document">{children}</div>;
-  };
+  const Document = ({ children }: { children?: ReactNode }) => <div data-testid="rpdf-document">{children}</div>;
   const Page = ({ onRenderSuccess }: { onRenderSuccess?: () => void }) => {
     useEffect(() => {
       // Defer so it lands after the parent's reset effect (which sets
@@ -51,43 +39,9 @@ vi.mock("react-pdf", () => {
 
 vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => ({ default: "worker.js" }));
 
-// PdfCanvas reads the live font preview from the shared TextPreviewProvider
-// rather than props; stub both hooks so tests can drive/observe them the same
-// way they did when textPreview/onTextPreview were props.
-const { textPreviewStateMock, textPreviewDispatchMock } = vi.hoisted(() => ({
-  textPreviewStateMock: vi.fn(() => null as { id: string; patch: Record<string, unknown> } | null),
-  textPreviewDispatchMock: vi.fn(),
-}));
-vi.mock("../src/state/textPreviewContext", () => ({
-  useTextPreview: textPreviewStateMock,
-  useTextPreviewDispatch: () => textPreviewDispatchMock,
-}));
-
-// fontRegistry: keep light; PdfCanvas calls registerEmbeddedFont, OperationOverlay
-// calls ensureEmbeddedFontLoaded / cssFamilyForFontKey.
-vi.mock("../src/engine/fontRegistry", () => ({
-  registerEmbeddedFont: vi.fn(),
-  cssFamilyForFontKey: (key: string) => `akkiembed-${key}`,
-  ensureEmbeddedFontLoaded: vi.fn(async () => undefined),
-}));
-
 vi.mock("../src/utils/caret", () => ({
   getLastPointerDownPoint: () => null,
   caretRangeFromClientPoint: () => null,
-}));
-
-// storage: jsdom has no indexedDB; the signature-store calls are stubbed and
-// steered per test (saved signatures present / absent / failing).
-vi.mock("../src/utils/storage", () => ({
-  listSignatures: vi.fn(async () => []),
-  saveSignature: vi.fn(async () => undefined),
-  deleteSignature: vi.fn(async () => undefined),
-}));
-
-// Typed-signature rasterization needs a real canvas text pipeline; return a
-// deterministic PNG here (the real function is unit-tested separately).
-vi.mock("../src/utils/signatureRaster", () => ({
-  rasterizeTypedSignature: vi.fn(() => ({ dataUrl: "data:image/png;base64,AAAA", width: 200, height: 80 })),
 }));
 
 // jsdom never loads image resources, so natural dimensions are stubbed.
@@ -97,7 +51,6 @@ vi.mock("../src/utils/imageSizing", async (importOriginal) => {
 });
 
 import { PdfCanvas } from "../src/components/PdfCanvas";
-import { deleteSignature, listSignatures, saveSignature, type SavedSignature } from "../src/utils/storage";
 import { loadImageSize } from "../src/utils/imageSizing";
 
 const PAGE = { width: 612, height: 792 };
@@ -116,7 +69,6 @@ function makeProps(overrides: Partial<Props> = {}): Props {
   return {
     activeTool: "select",
     document: DOC,
-    documentFonts: undefined,
     operations: [],
     pageIndex: 0,
     pageSize: PAGE,
@@ -125,7 +77,6 @@ function makeProps(overrides: Partial<Props> = {}): Props {
     selectedIds: [],
     stageRef,
     textItems: [],
-    onDocumentLoad: vi.fn(),
     onNotice: vi.fn(),
     onOperationAdd: vi.fn(),
     onOperationsAdd: vi.fn(),
@@ -223,7 +174,6 @@ beforeEach(() => {
   imageDataColor = [200, 200, 200];
   inkFraction = null;
   mixedAlpha = false;
-  textPreviewStateMock.mockReturnValue(null);
   Element.prototype.getBoundingClientRect = vi.fn(
     () => ({ ...BOUNDS }),
   ) as typeof Element.prototype.getBoundingClientRect;
@@ -254,12 +204,10 @@ afterEach(() => {
 });
 
 describe("PdfCanvas - render + load callbacks", () => {
-  it("renders the document chrome and invokes onDocumentLoad and page render", async () => {
-    const onDocumentLoad = vi.fn();
-    const { container } = renderCanvas({ onDocumentLoad });
+  it("renders the document chrome and page render", async () => {
+    const { container } = renderCanvas();
     expect(container.querySelector(".canvas-workbench")).toBeTruthy();
-    await waitFor(() => expect(onDocumentLoad).toHaveBeenCalledWith({ numPages: 3 }));
-    expect(container.querySelector(".react-pdf__Page__canvas")).toBeTruthy();
+    await waitFor(() => expect(container.querySelector(".react-pdf__Page__canvas")).toBeTruthy());
   });
 
   it("defaults page size when pageSize prop is omitted", () => {
@@ -552,207 +500,6 @@ describe("PdfCanvas - image tool", () => {
   });
 });
 
-describe("PdfCanvas - signature flow", () => {
-  const savedTyped: SavedSignature = {
-    id: "saved-1", createdAt: 2, mode: "typed", value: "Akki", color: "#000000", fontFamily: "Caveat",
-  };
-  const savedImage: SavedSignature = {
-    id: "saved-2", createdAt: 1, mode: "image", value: "data:image/png;base64,AAAA", color: "#000000",
-  };
-
-  it("opens the signature studio when there are no saved signatures", async () => {
-    const { stage, getByRole } = renderCanvas({ activeTool: "signature" });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    expect(getByRole("dialog", { name: "Create signature" })).toBeTruthy();
-  });
-
-  it("opens the studio even when listing saved signatures fails", async () => {
-    vi.mocked(listSignatures).mockRejectedValueOnce(new Error("idb down"));
-    const { stage, getByRole } = renderCanvas({ activeTool: "signature" });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    expect(getByRole("dialog", { name: "Create signature" })).toBeTruthy();
-  });
-
-  it("saves + places a typed signature from the studio (rasterized to an image op)", async () => {
-    const onOperationAdd = vi.fn();
-    const onOperationSelect = vi.fn();
-    const { stage, getByRole, getByLabelText, queryByRole } = renderCanvas({
-      activeTool: "signature", onOperationAdd, onOperationSelect,
-    });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    const dialog = getByRole("dialog", { name: "Create signature" });
-    const saveButton = within(dialog).getByRole("button", { name: "Save signature" }) as HTMLButtonElement;
-    expect(saveButton.disabled).toBe(true);
-    fireEvent.change(getByLabelText("Full name"), { target: { value: "Akki Pathak" } });
-    expect(saveButton.disabled).toBe(false);
-    await act(async () => {
-      fireEvent.click(saveButton);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(queryByRole("dialog", { name: "Create signature" })).toBeNull();
-    expect(saveSignature).toHaveBeenCalledWith(expect.objectContaining({ mode: "typed", value: "Akki Pathak" }));
-    await waitFor(() => expect(onOperationAdd).toHaveBeenCalled());
-    const created = onOperationAdd.mock.calls[0][0];
-    expect(created.type).toBe("signature");
-    expect(created.mode).toBe("image");
-    expect(created.value).toBe("data:image/png;base64,AAAA");
-    expect(onOperationSelect).toHaveBeenCalledWith([created.id]);
-  });
-
-  it("does not persist when the save-for-reuse checkbox is unchecked, and notices a failing save", async () => {
-    const onNotice = vi.fn();
-    const { stage, getByRole, getByLabelText } = renderCanvas({ activeTool: "signature", onNotice });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 100, clientY: 100 });
-      await Promise.resolve();
-    });
-    fireEvent.change(getByLabelText("Full name"), { target: { value: "Akki" } });
-    fireEvent.click(getByLabelText("Save signature for reuse"));
-    await act(async () => {
-      fireEvent.click(within(getByRole("dialog", { name: "Create signature" })).getByRole("button", { name: "Save signature" }));
-      await Promise.resolve();
-    });
-    expect(saveSignature).not.toHaveBeenCalled();
-
-    // Second run: keep the checkbox on but make persistence fail.
-    vi.mocked(saveSignature).mockRejectedValueOnce(new Error("full"));
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 100, clientY: 100 });
-      await Promise.resolve();
-    });
-    fireEvent.change(getByLabelText("Full name"), { target: { value: "Akki" } });
-    await act(async () => {
-      fireEvent.click(within(getByRole("dialog", { name: "Create signature" })).getByRole("button", { name: "Save signature" }));
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    await waitFor(() => expect(onNotice).toHaveBeenCalledWith("Could not save the signature for reuse."));
-  });
-
-  it("cancelling the studio leaves the document untouched", async () => {
-    const onOperationAdd = vi.fn();
-    const { stage, getByRole, queryByRole } = renderCanvas({ activeTool: "signature", onOperationAdd });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 100, clientY: 100 });
-      await Promise.resolve();
-    });
-    fireEvent.click(within(getByRole("dialog", { name: "Create signature" })).getByRole("button", { name: "Cancel" }));
-    expect(queryByRole("dialog", { name: "Create signature" })).toBeNull();
-    expect(onOperationAdd).not.toHaveBeenCalled();
-  });
-
-  it("shows the saved-signature picker and places a chosen signature at the click point", async () => {
-    vi.mocked(listSignatures).mockResolvedValueOnce([savedTyped, savedImage]);
-    const onOperationAdd = vi.fn();
-    const { stage, getByRole, queryByRole } = renderCanvas({ activeTool: "signature", onOperationAdd });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    const picker = getByRole("dialog", { name: "Place signature" });
-    await act(async () => {
-      fireEvent.click(within(picker).getByRole("button", { name: "Place signature Akki" }));
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(queryByRole("dialog", { name: "Place signature" })).toBeNull();
-    await waitFor(() => expect(onOperationAdd).toHaveBeenCalled());
-    expect(onOperationAdd.mock.calls[0][0].type).toBe("signature");
-  });
-
-  it("places a saved image signature (natural-size lookup path)", async () => {
-    vi.mocked(listSignatures).mockResolvedValueOnce([savedImage]);
-    const onOperationAdd = vi.fn();
-    const { stage, getByRole } = renderCanvas({ activeTool: "signature", onOperationAdd });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    const picker = getByRole("dialog", { name: "Place signature" });
-    await act(async () => {
-      fireEvent.click(within(picker).getByRole("button", { name: "Place signature image" }));
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    await waitFor(() => expect(onOperationAdd).toHaveBeenCalled());
-    const created = onOperationAdd.mock.calls[0][0];
-    expect(created.mode).toBe("image");
-    // 640x480 natural, fit into the 260x110 signature box -> 147x110.
-    expect(Math.round(created.rect.height)).toBe(110);
-  });
-
-  it("deletes a saved signature from the picker, noticing a failing delete", async () => {
-    vi.mocked(listSignatures).mockResolvedValueOnce([savedTyped, savedImage]);
-    const onNotice = vi.fn();
-    const { stage, getByRole } = renderCanvas({ activeTool: "signature", onNotice });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    const picker = getByRole("dialog", { name: "Place signature" });
-    const deleteButtons = within(picker).getAllByRole("button", { name: "Delete saved signature" });
-    expect(deleteButtons).toHaveLength(2);
-    await act(async () => {
-      fireEvent.click(deleteButtons[0]);
-      await Promise.resolve();
-    });
-    expect(deleteSignature).toHaveBeenCalledWith("saved-1");
-    expect(within(picker).getAllByRole("button", { name: "Delete saved signature" })).toHaveLength(1);
-
-    vi.mocked(deleteSignature).mockRejectedValueOnce(new Error("idb down"));
-    await act(async () => {
-      fireEvent.click(within(picker).getAllByRole("button", { name: "Delete saved signature" })[0]);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    await waitFor(() => expect(onNotice).toHaveBeenCalledWith("Could not delete that saved signature."));
-  });
-
-  it("routes from the picker to the studio via New signature, and cancels on Escape", async () => {
-    vi.mocked(listSignatures).mockResolvedValueOnce([savedTyped]);
-    const { stage, getByRole, queryByRole } = renderCanvas({ activeTool: "signature" });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    const picker = getByRole("dialog", { name: "Place signature" });
-    // A non-Escape key leaves the picker open.
-    fireEvent.keyDown(picker, { key: "a" });
-    expect(queryByRole("dialog", { name: "Place signature" })).toBeTruthy();
-    fireEvent.click(within(picker).getByRole("button", { name: "New signature" }));
-    expect(getByRole("dialog", { name: "Create signature" })).toBeTruthy();
-  });
-
-  it("closes the picker via Escape and via Cancel", async () => {
-    vi.mocked(listSignatures).mockResolvedValueOnce([savedTyped]);
-    const { stage, getByRole, queryByRole } = renderCanvas({ activeTool: "signature" });
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    fireEvent.keyDown(getByRole("dialog", { name: "Place signature" }), { key: "Escape" });
-    expect(queryByRole("dialog", { name: "Place signature" })).toBeNull();
-
-    vi.mocked(listSignatures).mockResolvedValueOnce([savedTyped]);
-    await act(async () => {
-      fireEvent.click(stage, { clientX: 200, clientY: 300 });
-      await Promise.resolve();
-    });
-    fireEvent.click(within(getByRole("dialog", { name: "Place signature" })).getByRole("button", { name: "Cancel" }));
-    expect(queryByRole("dialog", { name: "Place signature" })).toBeNull();
-  });
-});
-
 describe("PdfCanvas - text hit layer", () => {
   const textItems: TextItem[] = [
     { str: "Replace me", pageIndex: 0, rect: { x: 40, y: 700, width: 80, height: 14 }, fontSize: 12, fontName: "Helvetica" },
@@ -854,30 +601,6 @@ describe("PdfCanvas - operation overlays and selection", () => {
     expect(frame?.querySelectorAll(".resize-handle")).toHaveLength(2);
     expect(frame?.querySelector('[data-handle="w"]')).toBeTruthy();
     expect(frame?.querySelector('[data-handle="e"]')).toBeTruthy();
-  });
-
-  it("keeps rotated form-field selection aligned without page-axis resize handles", () => {
-    const form: EditOperation = {
-      id: "form-rotated",
-      type: "form-field",
-      kind: "text",
-      name: "rotated_field",
-      pageIndex: 0,
-      rect: { x: 80, y: 520, width: 160, height: 30 },
-      rotation: 0,
-      createdAt: 1,
-    };
-    const rendered = renderCanvas({ operations: [form], selectedIds: [form.id] });
-    expect(rendered.container.querySelector(".resize-frame")).toBeTruthy();
-
-    for (const rotation of [90, 180, 270] as const) {
-      const rotated = { ...form, rotation };
-      rendered.rerender(<PdfCanvas {...rendered.props} operations={[rotated]} selectedIds={[rotated.id]} />);
-      const overlay = rendered.container.querySelector(".operation--form-field") as HTMLElement;
-      expect(overlay.className).toContain("is-selected");
-      expect(overlay.style.transform).toBe(`rotate(${rotation}deg)`);
-      expect(rendered.container.querySelector(".resize-frame")).toBeNull();
-    }
   });
 
   it("forwards toolbar delete, duplicate, and properties actions to the host callbacks", () => {
@@ -1141,21 +864,6 @@ describe("PdfCanvas - drag-to-draw region tools", () => {
     expect(onOperationAdd).not.toHaveBeenCalled();
   });
 
-  it("does not create when a region draw's inline popover is cancelled", async () => {
-    const onOperationAdd = vi.fn();
-    const onOperationSelect = vi.fn();
-    const stageRef = { current: null } as Props["stageRef"];
-    const { getByRole, stage } = renderCanvas({ activeTool: "form-text", onOperationAdd, onOperationSelect, stageRef });
-    stageRef.current = stage;
-    fireEvent.pointerDown(stage, { clientX: 40, clientY: 50, pointerId: 1 });
-    fireEvent.pointerMove(stage, { clientX: 180, clientY: 120 });
-    fireEvent.pointerUp(stage, { clientX: 180, clientY: 120 });
-    await Promise.resolve();
-    const popover = getByRole("dialog", { name: "Add form field" });
-    fireEvent.click(within(popover).getByText("Cancel"));
-    expect(onOperationAdd).not.toHaveBeenCalled();
-  });
-
   it("does not create when a drawn link region's dialog is closed", async () => {
     const onOperationAdd = vi.fn();
     const stageRef = { current: null } as Props["stageRef"];
@@ -1234,6 +942,15 @@ describe("PdfCanvas - drag-to-draw region tools", () => {
     fireEvent.click(within(popover).getByRole("button", { name: "Add stamp" }));
     expect(onOperationAdd).not.toHaveBeenCalled();
     expect(onOperationSelect).not.toHaveBeenCalled();
+  });
+
+  it("creates nothing when the inline popover is cancelled", () => {
+    const onOperationAdd = vi.fn();
+    const { getByRole, queryByRole, stage } = renderCanvas({ activeTool: "stamp", onOperationAdd });
+    fireEvent.click(stage, { clientX: 100, clientY: 200 });
+    fireEvent.click(within(getByRole("dialog", { name: "Add stamp" })).getByText("Cancel"));
+    expect(queryByRole("dialog", { name: "Add stamp" })).toBeNull();
+    expect(onOperationAdd).not.toHaveBeenCalled();
   });
 });
 
@@ -2607,28 +2324,6 @@ describe("PdfCanvas - text-snapped annotations", () => {
   });
 });
 
-describe("PdfCanvas - search match highlight", () => {
-  it("renders the pink match flag when the highlight targets the current page", () => {
-    const { container } = renderCanvas({
-      searchHighlight: { pageIndex: 0, rect: { x: 100, y: 700, width: 50, height: 14 } },
-    });
-    const flag = container.querySelector(".search-match-highlight") as HTMLElement;
-    expect(flag).toBeTruthy();
-    // pdfRectToViewport at scale 1: top = 792 - 700 - 14 = 78
-    expect(flag.style.left).toBe("100px");
-    expect(flag.style.top).toBe("78px");
-    expect(flag.style.width).toBe("50px");
-    expect(flag.style.height).toBe("14px");
-  });
-
-  it("hides the flag when the highlight belongs to another page", () => {
-    const { container } = renderCanvas({
-      searchHighlight: { pageIndex: 2, rect: { x: 100, y: 700, width: 50, height: 14 } },
-    });
-    expect(container.querySelector(".search-match-highlight")).toBeNull();
-  });
-});
-
 describe("PdfCanvas - resize interactions", () => {
   it("resizing from the SE handle updates the rect", () => {
     const op = shapeOp();
@@ -2848,14 +2543,6 @@ describe("PdfCanvas - keyboard delete", () => {
 });
 
 describe("PdfCanvas - effects", () => {
-  it("registers embedded fonts when documentFonts provided", async () => {
-    const { registerEmbeddedFont } = await import("../src/engine/fontRegistry");
-    renderCanvas({
-      documentFonts: { a: { key: "font-a", bytes: new Uint8Array([1]) } } satisfies DocumentFonts,
-    });
-    expect(registerEmbeddedFont).toHaveBeenCalledWith("font-a", expect.anything());
-  });
-
   it("suppresses overlapping text-layer spans for replacement ops", async () => {
     // sourceCoverRect overlapping the whole page so spans (bounded at 0,0,612,792) are hidden
     const op = textOp({
@@ -2985,7 +2672,7 @@ describe("PdfCanvas - re-render resets", () => {
   });
 });
 
-describe("PdfCanvas - resizable image/signature handles", () => {
+describe("PdfCanvas - resizable image handles", () => {
   it("renders resize handles for an image operation (isResizableOperation fallthrough)", () => {
     const op: EditOperation = {
       id: "img-1", type: "image", pageIndex: 0, rect: { x: 100, y: 400, width: 80, height: 60 },
@@ -3444,54 +3131,7 @@ describe("PdfCanvas - editing-driven effects", () => {
 
 });
 
-describe("PdfCanvas - text preview", () => {
-  it("merges a live textPreview patch onto the selected text overlay", () => {
-    const op = textOp({ text: "Preview", fontFamily: "Inter", embeddedFontKey: "emb-1" });
-    textPreviewStateMock.mockReturnValue({
-      id: op.id,
-      patch: {
-        fontFamily: "Courier",
-        cssFontFamily: undefined,
-        detectedFontName: undefined,
-        embeddedFontKey: undefined,
-      },
-    });
-    const { container } = renderCanvas({ operations: [op], selectedIds: [op.id] });
-    const overlay = container.querySelector(".operation--text") as HTMLElement;
-    expect(overlay).toBeTruthy();
-    expect(overlay.style.fontFamily).toMatch(/Courier/i);
-  });
-
-  it("applies a font preview patch to the selected text overlay via the font menu", async () => {
-    const op = textOp({ text: "Preview", fontFamily: "Inter" });
-    const { container } = renderCanvas({ operations: [op], selectedIds: [op.id] });
-    const control = container.querySelector(".floating-toolbar__font-control") as HTMLElement;
-    expect(control).toBeTruthy();
-    // Open the react-select menu; focusing an option fires onTextPreview(id, patch)
-    // through FontOptionRow's isFocused effect.
-    const input = control.querySelector("input") as HTMLInputElement;
-    await act(async () => {
-      fireEvent.mouseDown(control.querySelector(".font-select__control") ?? control, { button: 0 });
-      fireEvent.keyDown(input, { key: "ArrowDown", code: "ArrowDown" });
-      await Promise.resolve();
-    });
-    const option = document.querySelector(".font-select__option") as HTMLElement | null;
-    if (option) {
-      await act(async () => {
-        fireEvent.mouseMove(option);
-        fireEvent.mouseOver(option);
-        await Promise.resolve();
-      });
-    }
-    // Blur clears the live preview (patch undefined).
-    await act(async () => {
-      fireEvent.blur(input);
-      await Promise.resolve();
-    });
-    expect(textPreviewDispatchMock).toHaveBeenCalled();
-    expect(container.querySelector(".operation--text")).toBeTruthy();
-  });
-
+describe("PdfCanvas - text toolbar", () => {
   it("toggles bold on a selected text op through the toolbar (onUpdate path)", () => {
     const op = textOp({ text: "Preview", fontFamily: "Inter" });
     const onOperationUpdate = vi.fn();

@@ -25,13 +25,6 @@ describe("CanvasHintBanner", () => {
     );
   });
 
-  it("shows the off-page hint when the press started outside the page", () => {
-    const { container } = render(<CanvasHintBanner tool="shape" drawing offPage />);
-    expect(container.querySelector(".canvas-hint__message")?.textContent).toContain(
-      "Looks like you clicked outside the page",
-    );
-  });
-
   it("renders nothing for a tool without a hint", () => {
     const { container } = render(<CanvasHintBanner tool="select" drawing={false} />);
     expect(container.querySelector(".canvas-hint")).toBeNull();

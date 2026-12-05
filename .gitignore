@@ -17,4 +17,3 @@ docs/assets/audit-*.png
 !.env.example
 *.local
 .vercel
-video/out/

@@ -1,11 +1,41 @@
 import { defineConfig } from "vitest/config";
 
+// Booting jsdom dominated suite time, so pure-logic suites run in plain Node.
+// A `.test.ts` file that needs the DOM goes in DOM_TESTS.
+const DOM_TESTS = [
+  "tests/caret.test.ts",
+  "tests/download.test.ts",
+];
+
+// `bun run test:coverage:examples` drops the property suites and proofs:
+// coverage must reach 100% without random inputs.
+const EXAMPLES_ONLY = process.env.VITEST_EXAMPLES_ONLY ? ["tests/properties/**", "tests/proofs/**"] : [];
+
 export default defineConfig({
   test: {
-    environment: "jsdom",
-    exclude: ["**/node_modules/**", "**/dist/**", "tests/e2e/**"],
+    exclude: ["**/node_modules/**", "**/dist/**", "tests/e2e/**", ...EXAMPLES_ONLY],
     globals: true,
     setupFiles: "./tests/setup.ts",
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "node",
+          environment: "node",
+          include: ["tests/**/*.test.ts"],
+          exclude: ["**/node_modules/**", "tests/e2e/**", ...EXAMPLES_ONLY, ...DOM_TESTS],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "dom",
+          environment: "jsdom",
+          include: ["tests/**/*.test.tsx", ...DOM_TESTS],
+          exclude: ["**/node_modules/**", "tests/e2e/**", ...EXAMPLES_ONLY],
+        },
+      },
+    ],
     coverage: {
       provider: "v8",
       include: ["src/**"],

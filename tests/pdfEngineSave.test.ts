@@ -1,9 +1,7 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFString, decodePDFRawStream } from "pdf-lib";
 import { pdfEngine, PdfEngine } from "../src/engine/pdfEngine";
-import type { DocumentFonts, EditOperation, LinkOperation } from "../src/types/editor";
+import type { EditOperation, LinkOperation } from "../src/types/editor";
 
 async function blankPdfBytes(pages = 1): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
@@ -23,24 +21,6 @@ function decodePageContentText(pdf: PDFDocument, page: ReturnType<PDFDocument["g
     .map((ref) => new TextDecoder().decode(decodePDFRawStream(pdf.context.lookup(ref) as PDFRawStream).decode()))
     .join("\n");
 }
-
-// A real, fully-parseable TTF with broad Latin coverage; used to exercise the
-// reuse-embedded-font path (embeddedCovers === true).
-const LIBERATION_SANS = new Uint8Array(
-  readFileSync("node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf"),
-);
-
-// An icon font (bundled with playwright) that fontkit parses and exposes
-// hasGlyphForCodePoint on, but which lacks ASCII letter glyphs. Used to drive the
-// embeddedCovers "missing glyph" branch while the standard fallback font can still
-// encode the (ASCII) replacement text.
-function loadGlyphLimitedFont(): Uint8Array {
-  const dir = "node_modules/playwright-core/lib/vite/traceViewer";
-  const file = readdirSync(dir).find((name) => /^codicon.*\.ttf$/i.test(name));
-  if (!file) throw new Error("codicon font fixture not found");
-  return new Uint8Array(readFileSync(join(dir, file)));
-}
-const GLYPH_LIMITED_FONT = loadGlyphLimitedFont();
 
 const PNG_DATA_URL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -180,7 +160,7 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         createdAt: 2,
       },
     ];
-    const out = await pdfEngine.savePdf(original, operations, undefined, {
+    const out = await pdfEngine.savePdf(original, operations, {
       onOperationError: (operation) => skipped.push(operation.id),
     });
     const reloaded = await PDFDocument.load(out);
@@ -201,7 +181,7 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         whiteoutColor: "#fefefe",
         sourceCoverRect: { x: 10, y: 690, width: 220, height: 40 },
       }),
-    ], undefined, { onOperationError: (operation) => skipped.push(operation.id) });
+    ], { onOperationError: (operation) => skipped.push(operation.id) });
     const reloaded = await PDFDocument.load(out);
     const content = decodePageContentText(reloaded, reloaded.getPage(0));
     expect(skipped).toEqual(["bad_text"]);
@@ -211,7 +191,7 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
   });
 
   it("does not skip a text op whose text merely contains a tab", async () => {
-    // Same drawText-cleans-tabs regression as stamps/notes/form-fields,
+    // Same drawText-cleans-tabs regression as stamps and notes,
     // applied to the writeText probe used for both encodability and the
     // center/right alignment width.
     const original = await blankPdfBytes();
@@ -229,17 +209,17 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         align: "center",
         createdAt: 1,
       },
-    ], undefined, { onOperationError: (operation) => skipped.push(operation.id) });
+    ], { onOperationError: (operation) => skipped.push(operation.id) });
     expect(skipped).toEqual([]);
   });
 
   it("continues past a failing operation when no options or callback are provided", async () => {
     const original = await blankPdfBytes();
     await expect(pdfEngine.savePdf(original, [unencodableTextOp()])).resolves.toBeInstanceOf(Uint8Array);
-    await expect(pdfEngine.savePdf(original, [unencodableTextOp()], undefined, {})).resolves.toBeInstanceOf(Uint8Array);
+    await expect(pdfEngine.savePdf(original, [unencodableTextOp()], {})).resolves.toBeInstanceOf(Uint8Array);
   });
 
-  it("skips unencodable painted text atomically while keeping Unicode AcroForm names", async () => {
+  it("skips unencodable painted text atomically", async () => {
     const original = await blankPdfBytes();
     const skipped: string[] = [];
     const operations: EditOperation[] = [
@@ -274,32 +254,20 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         text: "заметка",
         createdAt: 3,
       },
-      {
-        id: "bad_field",
-        type: "form-field",
-        kind: "text",
-        pageIndex: 0,
-        rect: { x: 220, y: 620, width: 160, height: 30 },
-        name: "имя",
-        createdAt: 4,
-      },
     ];
-    const out = await pdfEngine.savePdf(original, operations, undefined, {
+    const out = await pdfEngine.savePdf(original, operations, {
       onOperationError: (operation) => skipped.push(operation.id),
     });
     const reloaded = await PDFDocument.load(out);
     const content = decodePageContentText(reloaded, reloaded.getPage(0));
     expect(skipped).toEqual(["bad_stamp", "bad_stamp_subline", "bad_note"]);
-    expect(reloaded.getForm().getFieldMaybe("имя")).toBeDefined();
     // Failed painted operations leave no background boxes in the page content stream.
     expect(content).not.toContain("1 0 0 1 30 700 cm");
     expect(content).not.toContain("1 0 0 1 30 640 cm");
     expect(content).not.toContain("1 0 0 1 220 700 cm");
-    // The AcroForm widget is an annotation, not a painted content-stream box.
-    expect(content).not.toContain("1 0 0 1 220 620 cm");
   });
 
-  it("does not skip stamps, notes, or form fields whose text merely contains a tab (drawText cleans it; the probe must match)", async () => {
+  it("does not skip stamps or notes whose text merely contains a tab (drawText cleans it; the probe must match)", async () => {
     // Regression: font.widthOfTextAtSize throws on a raw tab even though
     // page.drawText silently replaces tabs with spaces before encoding, so
     // probing the raw string was stricter than the real draw and skipped
@@ -329,18 +297,8 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         text: "Note\twith\ttabs",
         createdAt: 2,
       },
-      {
-        id: "tabbed_field",
-        type: "form-field",
-        kind: "text",
-        pageIndex: 0,
-        rect: { x: 220, y: 620, width: 160, height: 30 },
-        name: "field",
-        value: "A\tB",
-        createdAt: 3,
-      },
     ];
-    const out = await pdfEngine.savePdf(original, operations, undefined, {
+    const out = await pdfEngine.savePdf(original, operations, {
       onOperationError: (operation) => skipped.push(operation.id),
     });
     expect(skipped).toEqual([]);
@@ -441,147 +399,6 @@ describe("PdfEngine.savePdf – text operations", () => {
     expect(content).toContain(Buffer.from("Right", "latin1").toString("hex").toUpperCase());
   });
 
-  it("reuses the embedded font when it covers every glyph", async () => {
-    const original = await blankPdfBytes();
-    const fonts: DocumentFonts = {
-      lib: { key: "lib", bytes: LIBERATION_SANS },
-    };
-    const operations: EditOperation[] = [
-      {
-        id: "t_embed",
-        type: "text",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 500 },
-        text: "Reuse me",
-        fontFamily: "Roboto",
-        embeddedFontKey: "lib",
-        fontSize: 14,
-        color: "#222222",
-        align: "left",
-        createdAt: 1,
-      },
-      // Second op with same key exercises the reusedFonts cache hit branch.
-      {
-        id: "t_embed2",
-        type: "text",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 460 },
-        text: "Reuse again",
-        fontFamily: "Roboto",
-        embeddedFontKey: "lib",
-        fontSize: 14,
-        color: "#222222",
-        align: "left",
-        createdAt: 2,
-      },
-    ];
-    await expect(pdfEngine.savePdf(original, operations, fonts)).resolves.toBeInstanceOf(Uint8Array);
-  });
-
-  it("falls back to a standard font when the embedded font lacks a glyph", async () => {
-    const original = await blankPdfBytes();
-    const fonts: DocumentFonts = {
-      icon: { key: "icon", bytes: GLYPH_LIMITED_FONT },
-    };
-    const operations: EditOperation[] = [
-      {
-        id: "t_missing_glyph",
-        type: "text",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 420 },
-        // ASCII letters are absent from the icon font -> embeddedCovers returns false
-        // on the missing-glyph branch; the standard fallback still renders the text.
-        text: "Hello",
-        fontFamily: "Helvetica",
-        embeddedFontKey: "icon",
-        fontSize: 14,
-        color: "#000000",
-        align: "left",
-        createdAt: 1,
-      },
-    ];
-    await expect(pdfEngine.savePdf(original, operations, fonts)).resolves.toBeInstanceOf(Uint8Array);
-  });
-
-  it("falls back when the embedded font bytes are unparseable (fontkit throws)", async () => {
-    const original = await blankPdfBytes();
-    const fonts: DocumentFonts = {
-      garbage: { key: "garbage", bytes: new Uint8Array([1, 2, 3, 4, 5]) },
-      empty: { key: "empty" }, // no bytes -> embeddedCovers early return false
-    };
-    const operations: EditOperation[] = [
-      {
-        id: "t_garbage",
-        type: "text",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 380 },
-        text: "Garbage font",
-        fontFamily: "Helvetica",
-        embeddedFontKey: "garbage",
-        fontSize: 14,
-        color: "#000000",
-        align: "left",
-        createdAt: 1,
-      },
-      {
-        id: "t_nobytes",
-        type: "text",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 340 },
-        text: "No bytes",
-        fontFamily: "Helvetica",
-        embeddedFontKey: "empty",
-        fontSize: 14,
-        color: "#000000",
-        align: "left",
-        createdAt: 2,
-      },
-    ];
-    await expect(pdfEngine.savePdf(original, operations, fonts)).resolves.toBeInstanceOf(Uint8Array);
-  });
-
-  it("uses getReusedFont catch branch when bytes pass coverage but fail embedFont", async () => {
-    // A TTF that fontkit parses for coverage (hasGlyphForCodePoint works) but that
-    // pdf-lib's embedFont rejects forces the getReusedFont catch -> embedded=null,
-    // then a re-use of the same key hits the reusedFonts cache returning null.
-    // We approximate by truncating the valid TTF: fontkit may still report glyphs
-    // for ASCII while pdf-lib subset embedding fails. If both succeed the result
-    // is still a valid Uint8Array, which is all we assert.
-    const original = await blankPdfBytes();
-    const truncated = LIBERATION_SANS.slice(0, Math.floor(LIBERATION_SANS.length / 2));
-    const fonts: DocumentFonts = { trunc: { key: "trunc", bytes: truncated } };
-    const operations: EditOperation[] = [
-      {
-        id: "t_trunc",
-        type: "text",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 300 },
-        text: "Trunc",
-        fontFamily: "Helvetica",
-        embeddedFontKey: "trunc",
-        fontSize: 14,
-        color: "#000000",
-        align: "left",
-        createdAt: 1,
-      },
-      // Second use of the same key: coverage passes again, getReusedFont returns the
-      // cached null (the `?? null` reuse branch), forcing the standard fallback.
-      {
-        id: "t_trunc2",
-        type: "text",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 270 },
-        text: "Trunc",
-        fontFamily: "Helvetica",
-        embeddedFontKey: "trunc",
-        fontSize: 14,
-        color: "#000000",
-        align: "left",
-        createdAt: 2,
-      },
-    ];
-    await expect(pdfEngine.savePdf(original, operations, fonts)).resolves.toBeInstanceOf(Uint8Array);
-  });
 });
 
 describe("PdfEngine.savePdf – annotations", () => {
@@ -789,8 +606,8 @@ describe("PdfEngine.savePdf – shapes and ink", () => {
   });
 });
 
-describe("PdfEngine.savePdf – images, signatures and stamps", () => {
-  it("embeds png images and image-mode signatures", async () => {
+describe("PdfEngine.savePdf – images and stamps", () => {
+  it("embeds png and jpeg images", async () => {
     const original = await blankPdfBytes();
     const operations: EditOperation[] = [
       {
@@ -812,17 +629,6 @@ describe("PdfEngine.savePdf – images, signatures and stamps", () => {
         createdAt: 2,
       },
       {
-        id: "sig_image",
-        type: "signature",
-        mode: "image",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 540, width: 120, height: 50 },
-        value: PNG_DATA_URL,
-        color: "#000000",
-        fontFamily: "Helvetica",
-        createdAt: 3,
-      },
-      {
         id: "img_no_mime",
         type: "image",
         pageIndex: 0,
@@ -836,25 +642,14 @@ describe("PdfEngine.savePdf – images, signatures and stamps", () => {
     const out = await pdfEngine.savePdf(original, operations);
     const reloaded = await PDFDocument.load(out);
     const xObjects = reloaded.getPage(0).node.Resources()?.lookup(PDFName.of("XObject"), PDFDict);
-    // One embedded image XObject per drawImage call (2 image ops + 1 image-mode
-    // signature + 1 no-mime-segment image) -- not just "the bytes reload".
-    expect(xObjects?.keys()).toHaveLength(4);
+    // One embedded image XObject per drawImage call (2 image ops + 1
+    // no-mime-segment image) -- not just "the bytes reload".
+    expect(xObjects?.keys()).toHaveLength(3);
   });
 
-  it("draws a typed signature and a stamp", async () => {
+  it("draws a stamp", async () => {
     const original = await blankPdfBytes();
     const operations: EditOperation[] = [
-      {
-        id: "sig_typed",
-        type: "signature",
-        mode: "typed",
-        pageIndex: 0,
-        rect: { ...baseRect, y: 500, width: 160, height: 50 },
-        value: "Akki",
-        color: "#0033aa",
-        fontFamily: "Times New Roman",
-        createdAt: 1,
-      },
       {
         id: "stamp_1",
         type: "stamp",
@@ -892,7 +687,7 @@ describe("PdfEngine.savePdf – images, signatures and stamps", () => {
   });
 });
 
-describe("PdfEngine.savePdf – form marks and fields", () => {
+describe("PdfEngine.savePdf – form marks", () => {
   it("draws check, cross and dot form marks", async () => {
     const original = await blankPdfBytes();
     const operations: EditOperation[] = [
@@ -927,67 +722,6 @@ describe("PdfEngine.savePdf – form marks and fields", () => {
     await expect(pdfEngine.savePdf(original, operations)).resolves.toBeInstanceOf(Uint8Array);
   });
 
-  it("exports radio, signature fallback, and text controls as live AcroForm fields", async () => {
-    const original = await blankPdfBytes();
-    const operations: EditOperation[] = [
-      {
-        id: "f_radio_on",
-        type: "form-field",
-        kind: "radio",
-        name: "pick",
-        checked: true,
-        pageIndex: 0,
-        rect: { x: 40, y: 620, width: 30, height: 20 },
-        createdAt: 3,
-      },
-      {
-        id: "f_radio_off",
-        type: "form-field",
-        kind: "radio",
-        name: "pick2",
-        checked: false,
-        pageIndex: 0,
-        rect: { x: 40, y: 580, width: 30, height: 20 },
-        createdAt: 4,
-      },
-      {
-        id: "f_sig",
-        type: "form-field",
-        kind: "signature",
-        name: "sign",
-        pageIndex: 0,
-        rect: { x: 40, y: 540, width: 120, height: 24 },
-        createdAt: 5,
-      },
-      {
-        id: "f_text_value",
-        type: "form-field",
-        kind: "text",
-        name: "fullName",
-        value: "Akki",
-        pageIndex: 0,
-        rect: { x: 40, y: 500, width: 120, height: 24 },
-        createdAt: 6,
-      },
-      {
-        id: "f_text_empty",
-        type: "form-field",
-        kind: "text",
-        name: "placeholderName",
-        pageIndex: 0,
-        rect: { x: 40, y: 460, width: 120, height: 24 },
-        createdAt: 7,
-      },
-    ];
-    const out = await pdfEngine.savePdf(original, operations);
-    const reloaded = await PDFDocument.load(out);
-    const form = reloaded.getForm();
-    expect(form.getFields().map((field) => field.getName())).toEqual([
-      "pick", "pick2", "sign", "fullName", "placeholderName",
-    ]);
-    expect(form.getTextField("fullName").getText()).toBe("Akki");
-    expect(form.getTextField("sign")).toBeDefined();
-  });
 });
 
 describe("PdfEngine.savePdf – links Annots branches", () => {
@@ -1135,7 +869,7 @@ describe("PdfEngine.savePdf – imported link annotation suppression", () => {
 
   it("strips suppressed imported link annotations and keeps unmatched ones", async () => {
     const { bytes, ids } = await pdfWithLinkAnnotations();
-    const out = await pdfEngine.savePdf(bytes, [], undefined, { suppressLinkAnnotationIds: [ids[0]] });
+    const out = await pdfEngine.savePdf(bytes, [], { suppressLinkAnnotationIds: [ids[0]] });
     const reloaded = await PDFDocument.load(out);
     const annots = reloaded.getPage(0).node.Annots();
     expect(annots?.size()).toBe(1);
@@ -1158,7 +892,7 @@ describe("PdfEngine.savePdf – imported link annotation suppression", () => {
         createdAt: 1,
       },
     ];
-    const out = await pdfEngine.savePdf(bytes, operations, undefined, { suppressLinkAnnotationIds: ids });
+    const out = await pdfEngine.savePdf(bytes, operations, { suppressLinkAnnotationIds: ids });
     const reloaded = await PDFDocument.load(out);
     const annots = reloaded.getPage(0).node.Annots();
     // Both originals stripped, one edited copy re-emitted.
@@ -1175,7 +909,7 @@ describe("PdfEngine.savePdf – imported link annotation suppression", () => {
     const twoPageBytes = new Uint8Array(await twoPage.save({ useObjectStreams: false }));
     // "garbage" is not an object-reference id (dropped), "5R2" exercises the
     // explicit-generation form, "12345R" parses but matches nothing.
-    const out = await pdfEngine.savePdf(twoPageBytes, [], undefined, {
+    const out = await pdfEngine.savePdf(twoPageBytes, [], {
       suppressLinkAnnotationIds: ["garbage", "5R2", "12345R"],
     });
     const reloaded = await PDFDocument.load(out);
@@ -1219,7 +953,7 @@ describe("PdfEngine.savePdf – hexToRgb color forms", () => {
 });
 
 describe("PdfEngine.savePdf – export validity (writer registry regression)", () => {
-  it("writes text, highlight, shape, stamp, form-field and link operations to a loadable, page-count-preserved PDF", async () => {
+  it("writes text, highlight, shape, stamp and link operations to a loadable, page-count-preserved PDF", async () => {
     const original = await blankPdfBytes(2);
     const operations: EditOperation[] = [
       {
@@ -1264,16 +998,6 @@ describe("PdfEngine.savePdf – export validity (writer registry regression)", (
         createdAt: 4,
       },
       {
-        id: "form_field_1",
-        type: "form-field",
-        kind: "text",
-        name: "fullName",
-        value: "Akki",
-        pageIndex: 1,
-        rect: { x: 72, y: 440, width: 160, height: 24 },
-        createdAt: 5,
-      },
-      {
         id: "link_1",
         type: "link",
         pageIndex: 1,
@@ -1285,9 +1009,7 @@ describe("PdfEngine.savePdf – export validity (writer registry regression)", (
     const out = await pdfEngine.savePdf(original, operations);
     const reloaded = await PDFDocument.load(out);
     expect(reloaded.getPageCount()).toBe(2);
-    // One live form widget plus one link annotation.
-    expect(reloaded.getPage(1).node.Annots()?.size()).toBe(2);
-    expect(reloaded.getForm().getTextField("fullName").getText()).toBe("Akki");
+    expect(reloaded.getPage(1).node.Annots()?.size()).toBe(1);
   });
 });
 

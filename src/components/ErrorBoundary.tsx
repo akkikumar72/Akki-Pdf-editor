@@ -5,7 +5,8 @@ type ErrorBoundaryProps = {
 };
 
 type ErrorBoundaryState = {
-  error: Error | null;
+  // A flag, not the thrown value: `throw 0` or `throw ""` must still count.
+  failed: boolean;
 };
 
 /**
@@ -15,10 +16,10 @@ type ErrorBoundaryState = {
  * honestly point users at reload/session-resume instead of dead air.
  */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { error: null };
+  state: ErrorBoundaryState = { failed: false };
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    return { error };
+  static getDerivedStateFromError(): ErrorBoundaryState {
+    return { failed: true };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
@@ -36,7 +37,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   };
 
   render() {
-    if (!this.state.error) return this.props.children;
+    if (!this.state.failed) return this.props.children;
     return (
       <div className="error-boundary" role="alert">
         <div className="error-boundary__card">

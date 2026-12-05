@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { importedLinkOperation } from "../editor/linkTarget";
 import {
+  extractedContentAfterDelete,
+  extractedContentAfterInsert,
   remapOperationsForCroppedPages,
   shiftOperationsForDeletedPage,
   shiftOperationsForInsertedPage,
 } from "../editor/pageOperations";
 import { duplicateOperation } from "../editor/selectionModel";
-import { exportPipeline } from "../engine/exportPipeline";
-import { pdfEngine } from "../engine/pdfEngine";
 import { editReducer, getSelectedOperation, getSelectedOperations, initialEditState } from "./editModel";
 import type { DocumentSnapshot, EditState } from "./editModel";
+import type { ExtractedContent } from "../editor/pageOperations";
 import type {
-  DocumentFonts,
   EditOperation, EditOperationPatch,
   EditorTool,
-  ExportFormat,
   LoadedPdf,
   OperationReplacement,
   PdfRect,
@@ -31,10 +30,14 @@ import {
 } from "../utils/storage";
 import type { SavedSession, SessionSummary } from "../utils/storage";
 
+// pdf-lib and PDF.js arrive with the first document instead of
+// weighing down the landing page.
+const loadPdfEngine = () => import("../engine/pdfEngine").then((module) => module.pdfEngine);
+const loadExportPipeline = () => import("../engine/exportPipeline").then((module) => module.exportPipeline);
+
 export function useEditorController() {
   const [document, setDocument] = useState<LoadedPdf | null>(null);
   const [textItems, setTextItems] = useState<TextItem[]>([]);
-  const [documentFonts, setDocumentFonts] = useState<DocumentFonts>({});
   const [pageSizes, setPageSizes] = useState<Array<{ width: number; height: number }>>([]);
   const [importedLinkAnnotationIds, setImportedLinkAnnotationIds] = useState<string[]>([]);
   const [pageIndex, setPageIndex] = useState(0);
@@ -47,6 +50,10 @@ export function useEditorController() {
   const [editState, dispatch] = useReducer(editReducer, initialEditState);
   const pageStageRef = useRef<HTMLDivElement>(null);
   const documentMutationPendingRef = useRef(false);
+  // Text extraction per document revision (its bytes object). Page edits derive
+  // the next revision's content instead of re-reading every page with PDF.js,
+  // and undo/redo restore a revision's content without extracting again.
+  const extractionCache = useRef(new WeakMap<Uint8Array, ExtractedContent>());
 
   const runDocumentMutation = useCallback(async (mutation: () => Promise<void>) => {
     if (documentMutationPendingRef.current) return false;
@@ -62,7 +69,6 @@ export function useEditorController() {
   }, []);
 
   const selectedOperation = useMemo(() => getSelectedOperation(editState), [editState]);
-  const selectedOperations = useMemo(() => getSelectedOperations(editState), [editState]);
 
   const visibleOperations = useMemo(
     () => editState.operations.filter((operation) => operation.pageIndex === pageIndex),
@@ -74,14 +80,19 @@ export function useEditorController() {
   const pageTextItems = useMemo(() => textItems.filter((item) => item.pageIndex === pageIndex), [textItems, pageIndex]);
 
   const hydratePdfState = useCallback(
-    async (loaded: LoadedPdf, precomputedSizes?: Array<{ width: number; height: number }>) => {
+    async (
+      loaded: LoadedPdf,
+      precomputedSizes?: Array<{ width: number; height: number }>,
+      knownContent?: ExtractedContent,
+    ) => {
+      const engine = await loadPdfEngine();
       const [content, sizes] = await Promise.all([
-        pdfEngine.extractTextAndFonts(loaded.bytes),
-        precomputedSizes ?? pdfEngine.getPageSizes(loaded.bytes),
+        knownContent ?? extractionCache.current.get(loaded.bytes) ?? engine.extractText(loaded.bytes),
+        precomputedSizes ?? engine.getPageSizes(loaded.bytes),
       ]);
+      extractionCache.current.set(loaded.bytes, content);
       setDocument(loaded);
       setTextItems(content.items);
-      setDocumentFonts(content.fonts);
       setPageSizes(sizes);
       // The full imported-annotation id list (not just surviving ops) so a deleted
       // imported link still suppresses its original annotation at export.
@@ -127,7 +138,7 @@ export function useEditorController() {
 
   const loadSavedSession = useCallback(
     async (session: SavedSession, statusMessage?: string) => {
-      const sizes = await pdfEngine.getPageSizes(session.bytes);
+      const sizes = await (await loadPdfEngine()).getPageSizes(session.bytes);
       const pageCount = sizes.length;
       const loaded: LoadedPdf = {
         name: session.name,
@@ -161,7 +172,7 @@ export function useEditorController() {
       setIsBusy(true);
       setStatus(`Opening ${file.name}...`);
       try {
-        const loaded = await pdfEngine.loadDocument(file, password);
+        const loaded = await (await loadPdfEngine()).loadDocument(file, password);
         await loadPdfState(loaded);
         setPageIndex(0);
         setStatus(`${loaded.name} opened · ${loaded.pageCount} pages · local session`);
@@ -186,7 +197,7 @@ export function useEditorController() {
     setIsBusy(true);
     setStatus("Creating blank PDF...");
     try {
-      const loaded = await pdfEngine.createBlankDocument();
+      const loaded = await (await loadPdfEngine()).createBlankDocument();
       await loadPdfState(loaded);
       setPageIndex(0);
       setStatus("Blank PDF created · local session");
@@ -200,14 +211,13 @@ export function useEditorController() {
   }, [loadPdfState]);
 
   const saveCurrentSession = useCallback(
-    async (silent = false) => {
+    async () => {
       if (!document) return;
       const sessionId = document.fingerprint ?? document.name;
-      const savedAt = Date.now();
       await saveSession({
         id: sessionId,
         name: document.name,
-        updatedAt: savedAt,
+        updatedAt: Date.now(),
         bytes: document.bytes,
         pageIndex,
         scale,
@@ -220,12 +230,6 @@ export function useEditorController() {
         },
       });
       await refreshRecentSessions();
-      /* v8 ignore next 3 -- saveCurrentSession is only invoked internally with silent=true (autosave + returnHome), so the visible-status branch is unreachable from the public API */
-      if (!silent) {
-        setStatus(
-          `${document.name} saved locally · ${new Date(savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
-        );
-      }
     },
     [
       document,
@@ -242,7 +246,7 @@ export function useEditorController() {
   useEffect(() => {
     if (!document) return;
     const timeout = window.setTimeout(() => {
-      saveCurrentSession(true).catch(() => undefined);
+      saveCurrentSession().catch(() => undefined);
     }, 600);
     return () => window.clearTimeout(timeout);
   }, [
@@ -320,10 +324,9 @@ export function useEditorController() {
   }, [refreshRecentSessions]);
 
   const returnHome = useCallback(async () => {
-    await saveCurrentSession(true).catch(() => undefined);
+    await saveCurrentSession().catch(() => undefined);
     setDocument(null);
     setTextItems([]);
-    setDocumentFonts({});
     setPageSizes([]);
     setImportedLinkAnnotationIds([]);
     setPageIndex(0);
@@ -403,10 +406,22 @@ export function useEditorController() {
       // so earlier snapshots deliberately stay in the coordinate system of the
       // exact PDF revision they belong to. Defaults to identity for rotation.
       shiftOperations: (operations: EditOperation[]) => EditOperation[] = (operations) => operations,
+      // Derives the next revision's text (and, when known, page sizes) from the
+      // current one. Without it (a crop moves page content) the new bytes are
+      // extracted again.
+      derive?: {
+        content: (content: ExtractedContent) => ExtractedContent;
+        sizes?: (sizes: Array<{ width: number; height: number }>) => Array<{ width: number; height: number }>;
+      },
     ) => {
       /* v8 ignore next -- all callers (insert/delete/rotate page) already early-return when document is null, so this guard never observes a null document */
       if (!document) return;
-      const sizes = await pdfEngine.getPageSizes(bytes);
+      const engine = await loadPdfEngine();
+      const sizes = derive?.sizes ? derive.sizes(pageSizes) : await engine.getPageSizes(bytes);
+      const current = extractionCache.current.get(document.bytes);
+      const content = derive && current
+        ? derive.content(current)
+        : await engine.extractText(bytes);
       const next: LoadedPdf = {
         ...document,
         bytes,
@@ -425,7 +440,7 @@ export function useEditorController() {
         label: statusMessage,
         beforeDocument: { bytes: document.bytes, pageIndex },
       });
-      await hydratePdfState(next, sizes);
+      await hydratePdfState(next, sizes, content);
       dispatch({
         type: "reset",
         operations: nextEditState.operations,
@@ -435,16 +450,22 @@ export function useEditorController() {
       setPageIndex(Math.min(nextPageIndex, Math.max(0, next.pageCount - 1)));
       setStatus(statusMessage);
     },
-    [document, editState, hydratePdfState, pageIndex],
+    [document, editState, hydratePdfState, pageIndex, pageSizes],
   );
 
   const insertPageAfter = useCallback(async () => {
     if (!document) return;
     await runDocumentMutation(async () => {
       try {
-        const bytes = await pdfEngine.insertBlankPage(document.bytes, pageIndex);
-        await updateDocumentBytes(bytes, pageIndex + 1, "Blank page inserted", (operations) =>
-          shiftOperationsForInsertedPage(operations, pageIndex + 1),
+        const bytes = await (await loadPdfEngine()).insertBlankPage(document.bytes, pageIndex);
+        await updateDocumentBytes(
+          bytes,
+          pageIndex + 1,
+          "Blank page inserted",
+          (operations) => shiftOperationsForInsertedPage(operations, pageIndex + 1),
+          // The blank page copies the current page's MediaBox, which page sizes
+          // (CropBoxes) do not record, so sizes are read from the new bytes.
+          { content: (content) => extractedContentAfterInsert(content, pageIndex + 1) },
         );
       } catch (error) {
         setStatus(error instanceof Error ? error.message : "Could not insert page.");
@@ -456,9 +477,16 @@ export function useEditorController() {
     if (!document) return;
     await runDocumentMutation(async () => {
       try {
-        const bytes = await pdfEngine.deletePage(document.bytes, pageIndex);
-        await updateDocumentBytes(bytes, Math.max(0, pageIndex - 1), "Page deleted", (operations) =>
-          shiftOperationsForDeletedPage(operations, pageIndex),
+        const bytes = await (await loadPdfEngine()).deletePage(document.bytes, pageIndex);
+        await updateDocumentBytes(
+          bytes,
+          Math.max(0, pageIndex - 1),
+          "Page deleted",
+          (operations) => shiftOperationsForDeletedPage(operations, pageIndex),
+          {
+            content: (content) => extractedContentAfterDelete(content, pageIndex),
+            sizes: (sizes) => sizes.filter((_, index) => index !== pageIndex),
+          },
         );
       } catch (error) {
         setStatus(error instanceof Error ? error.message : "Could not delete page.");
@@ -470,8 +498,13 @@ export function useEditorController() {
     if (!document) return;
     await runDocumentMutation(async () => {
       try {
-        const bytes = await pdfEngine.rotatePage(document.bytes, pageIndex);
-        await updateDocumentBytes(bytes, pageIndex, "Page rotated");
+        const bytes = await (await loadPdfEngine()).rotatePage(document.bytes, pageIndex);
+        // /Rotate only changes how the page is shown: PDF.js reports the same
+        // text geometry and the CropBox stays, so both carry over unchanged.
+        await updateDocumentBytes(bytes, pageIndex, "Page rotated", undefined, {
+          content: (content) => content,
+          sizes: (sizes) => sizes,
+        });
       } catch (error) {
         setStatus(error instanceof Error ? error.message : "Could not rotate page.");
       }
@@ -482,7 +515,7 @@ export function useEditorController() {
     async (snapshot: DocumentSnapshot, nextEditState: EditState, statusMessage: string) => {
       /* v8 ignore next -- snapshot restoration is only reached from history entries created while a document is loaded, and returnHome clears that history */
       if (!document) return;
-      const sizes = await pdfEngine.getPageSizes(snapshot.bytes);
+      const sizes = await (await loadPdfEngine()).getPageSizes(snapshot.bytes);
       const next: LoadedPdf = {
         ...document,
         bytes: snapshot.bytes,
@@ -559,7 +592,7 @@ export function useEditorController() {
     await runDocumentMutation(async () => {
       setStatus(scope === "all" ? "Cropping all pages..." : "Cropping current page...");
       try {
-        const result = await pdfEngine.cropPages(
+        const result = await (await loadPdfEngine()).cropPages(
           document.bytes,
           {
             x: rect.x / visibleSize.width,
@@ -613,17 +646,15 @@ export function useEditorController() {
   }, [document, editState, pageIndex, restoreDocumentSnapshot, runDocumentMutation]);
 
   const runExport = useCallback(
-    async (format: ExportFormat) => {
+    async () => {
       if (!document) return;
       setIsBusy(true);
-      setStatus(`Exporting ${format.toUpperCase()}...`);
+      setStatus("Exporting PDF...");
       try {
-        const result = await exportPipeline.export(format, {
+        const result = await (await loadExportPipeline()).export({
           filename: document.name,
           bytes: document.bytes,
           operations: editState.operations,
-          textItems,
-          fonts: documentFonts,
           suppressLinkAnnotationIds: importedLinkAnnotationIds,
         });
         const skipped = result.skippedOperations.length;
@@ -633,23 +664,22 @@ export function useEditorController() {
         // without over-claiming why. The real cause is logged to the console.
         setStatus(
           skipped > 0
-            ? `${format.toUpperCase()} exported · ${skipped} ${skipped === 1 ? "edit" : "edits"} skipped (could not be written — see console for details)`
-            : `${format.toUpperCase()} exported`,
+            ? `PDF exported · ${skipped} ${skipped === 1 ? "edit" : "edits"} skipped (could not be written — see console for details)`
+            : "PDF exported",
         );
       } catch (error) {
-        setStatus(error instanceof Error ? error.message : `Could not export ${format}.`);
+        setStatus(error instanceof Error ? error.message : "Could not export pdf.");
       } finally {
         setIsBusy(false);
       }
     },
-    [document, documentFonts, editState.operations, importedLinkAnnotationIds, textItems],
+    [document, editState.operations, importedLinkAnnotationIds],
   );
 
   return {
     document,
     textItems,
     pageTextItems,
-    documentFonts,
     pageSizes,
     pageIndex,
     scale,
@@ -660,7 +690,6 @@ export function useEditorController() {
     recentSessions,
     editState,
     selectedOperation,
-    selectedOperations,
     visibleOperations,
     pageStageRef,
     dispatch,

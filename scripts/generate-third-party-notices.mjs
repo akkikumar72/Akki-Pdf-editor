@@ -18,34 +18,6 @@ function normalizeNoticeText(text) {
 
 const fallbackLicences = new Map([
   [
-    "@pdf-lib/fontkit@1.1.1",
-    `MIT License
-
-Copyright (c) Andrew Dillon and contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-Note: the published @pdf-lib/fontkit 1.1.1 package declares MIT and names
-Andrew Dillon as author, but omits a licence file. This copy records the
-declared licence and package authorship rather than silently dropping it.`,
-  ],
-  [
     "jsesc@3.1.0",
     `MIT License
 
@@ -251,11 +223,6 @@ Development packages are not included in the deployed browser application.
 They retain their own terms:
 
 ${devDependencySummary()}
-
-The Remotion packages use the separate, non-OSI Remotion License. They are
-development-only video tooling and are not covered by Akkivo's AGPL grant.
-Commercial organizations may require a paid Remotion licence. Complete terms:
-https://www.remotion.dev/docs/license
 
 PRODUCTION DEPENDENCY LICENCE TEXTS
 

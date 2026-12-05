@@ -1,7 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import { readFile } from "node:fs/promises";
-import { unzipSync, strFromU8 } from "fflate";
 import { WORKSPACE_TOOL_SECTIONS } from "../../src/editor/workspaceTools";
 
 async function blank(page: Page) {
@@ -77,33 +76,7 @@ test("sidebar drawing and annotation tools create real editable objects", async 
   }
 });
 
-test("all nine form tools place fields and export a readable PDF", async ({ page }, testInfo) => {
-  await blank(page);
-  await panel(page, "Forms");
-  const formTools = WORKSPACE_TOOL_SECTIONS.find((section) => section.label === "Form fields")!.tools;
-  for (const [index, tool] of formTools.entries()) {
-    await page.locator(`[data-tool="${tool}"]`).click();
-    const canvas = page.locator(".page-stage canvas");
-    await canvas.click({ position: { x: 80 + (index % 3) * 210, y: 100 + Math.floor(index / 3) * 180 } });
-    const dialog = page.getByRole("dialog", { name: "Add form field" });
-    await expect(dialog).toBeVisible();
-    await dialog.getByLabel("Field name").fill(`field_${index}`);
-    if (await dialog.getByLabel("Choices").count()) await dialog.getByLabel("Choices").fill("First, Second");
-    await dialog.getByRole("button", { name: "Add field", exact: true }).click();
-    await expect(page.locator(".operation--form-field")).toHaveCount(index + 1);
-  }
-  await panel(page, "Export");
-  const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: /Edited PDF Your document/ }).click();
-  const download = await downloadPromise;
-  const file = testInfo.outputPath("fields.pdf");
-  await download.saveAs(file);
-  const pdf = await PDFDocument.load(await readFile(file));
-  expect(pdf.getPageCount()).toBe(1);
-  expect(pdf.getForm().getFields().length).toBeGreaterThanOrEqual(7);
-});
-
-test("page organization, zoom, fit, history, help and every export format work from the sidebar", async ({
+test("page organization, zoom, fit, history, help and PDF export work from the sidebar", async ({
   page,
 }, testInfo) => {
   await page.goto("/");
@@ -135,25 +108,13 @@ test("page organization, zoom, fit, history, help and every export format work f
   await panel(page, "Help");
   await expect(page.getByText(/original text remains extractable/)).toBeVisible();
   await panel(page, "Export");
-  for (const [format, label] of [
-    ["pdf", /Edited PDF Your document/],
-    ["txt", /Plain text Extract/],
-    ["csv", /CSV spreadsheet Extract/],
-    ["xlsx", /Excel workbook Table/],
-  ] as const) {
-    const promise = page.waitForEvent("download");
-    await page.getByRole("button", { name: label }).click();
-    const download = await promise;
-    expect(download.suggestedFilename()).toMatch(new RegExp(`\\.${format}$`));
-    const file = testInfo.outputPath(`export.${format}`);
-    await download.saveAs(file);
-    const bytes = await readFile(file);
-    expect(bytes.length).toBeGreaterThan(20);
-    if (format === "pdf") expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
-    if (format === "txt") expect(bytes.toString()).toContain("Sample Invoice");
-    if (format === "csv") expect(bytes.toString()).toContain("Design services");
-    if (format === "xlsx") expect(strFromU8(unzipSync(bytes)["xl/worksheets/sheet1.xml"])).toContain("Design services");
-  }
+  const promise = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Edited PDF Your document/ }).click();
+  const download = await promise;
+  expect(download.suggestedFilename()).toMatch(/\.pdf$/);
+  const file = testInfo.outputPath("export.pdf");
+  await download.saveAs(file);
+  expect((await PDFDocument.load(await readFile(file))).getPageCount()).toBe(2);
 });
 
 for (const width of [320, 375, 414, 768]) {
@@ -169,7 +130,7 @@ for (const width of [320, 375, 414, 768]) {
     await page.screenshot({ path: `artifacts/theme-review/home-${width}.png`, fullPage: true });
     await blank(page);
     await expect(page.getByRole("button", { name: "Download PDF", exact: true })).toBeInViewport({ ratio: 1 });
-    for (const destination of ["All tools", "Pages", "Annotate", "Forms", "Sign", "History", "Export", "Help"]) {
+    for (const destination of ["All tools", "Pages", "Annotate", "History", "Export", "Help"]) {
       await panel(page, destination);
       await expect(page.getByRole("region", { name: `${destination} panel`, exact: true })).toBeVisible();
       const box = await page.locator(".workspace-panel").boundingBox();
@@ -194,7 +155,7 @@ for (const width of [320, 375, 414, 768]) {
   });
 }
 
-test("notes, stamps, signatures and local images create visible overlays", async ({ page }, testInfo) => {
+test("notes, stamps and local images create visible overlays", async ({ page }, testInfo) => {
   test.setTimeout(60_000);
   await blank(page);
   const canvas = page.locator(".page-stage canvas");
@@ -212,15 +173,6 @@ test("notes, stamps, signatures and local images create visible overlays", async
   await stamp.getByRole("button", { name: "Add stamp", exact: true }).click();
   await expect(page.locator(".operation--stamp")).toContainText("Reviewed");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await panel(page, "Sign");
-  await page.locator('[data-tool="signature"]').click();
-  await canvas.click({ position: { x: 150, y: 200 } });
-  const signature = page.getByRole("dialog", { name: "Create signature" });
-  await signature.getByPlaceholder("Your name").fill("Morgan Ellis");
-  await signature.getByRole("button", { name: "Save signature", exact: true }).click();
-  await expect(page.locator(".operation--signature")).toHaveCount(1);
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await panel(page, "All tools");
   await page.locator('[data-tool="image"]').click();
   const chooser = page.waitForEvent("filechooser");
   await canvas.click({ position: { x: 140, y: 180 } });

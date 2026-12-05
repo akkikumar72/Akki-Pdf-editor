@@ -2,11 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const publicBrandSurfaces = [
-  ".env.example",
   "CONTRIBUTING.md",
   "README.md",
   "THIRD_PARTY_NOTICES.txt",
-  "docs/polar-checkout.md",
   "index.html",
   "package.json",
   "docs/editor-workbench-requirements.md",
@@ -16,11 +14,6 @@ const publicBrandSurfaces = [
   "src/components/LegalNotice.tsx",
   "src/components/ToolHub.tsx",
   "src/components/ToolRibbon.tsx",
-  "src/routes/PricingRoute.tsx",
-  "src/routes/PricingSuccessRoute.tsx",
-  "video/src/AkkiShowcase.tsx",
-  "video/src/AkkiShowcasePoster.tsx",
-  "video/src/components/EditorWorkspace.tsx",
 ] as const;
 
 describe("Akkivo branding", () => {

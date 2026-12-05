@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks (hoisted; isolated to this file) -------------------------------
@@ -23,10 +22,6 @@ vi.mock("pdfjs-dist", () => ({
 }));
 
 import { PdfEngine } from "../src/engine/pdfEngine";
-
-const REAL_FONT = new Uint8Array(
-  readFileSync("node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf"),
-);
 
 function fakeFile(bytes = new Uint8Array([1, 2, 3, 4]), name = "doc.pdf"): File {
   return {
@@ -89,7 +84,7 @@ describe("PdfEngine.loadDocument", () => {
   });
 });
 
-// --- extractTextAndFonts --------------------------------------------------
+// --- extractText --------------------------------------------------
 
 type ItemSpec = Record<string, unknown>;
 
@@ -131,7 +126,7 @@ function makePdf(
   };
 }
 
-describe("PdfEngine.extractTextAndFonts", () => {
+describe("PdfEngine.extractText", () => {
   let engine: PdfEngine;
   beforeEach(() => {
     engine = new PdfEngine();
@@ -159,14 +154,13 @@ describe("PdfEngine.extractTextAndFonts", () => {
     });
     state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page])) });
 
-    const { items, fonts } = await engine.extractTextAndFonts(new Uint8Array([1, 2]));
+    const { items } = await engine.extractText(new Uint8Array([1, 2]));
     expect(items).toHaveLength(2);
     expect(items[0]).toMatchObject({ str: "Hello", pageIndex: 0, fontName: "f1" });
     expect(items[0].rect).toMatchObject({ x: 100, y: 200, width: 50, height: 12 });
     // Computed width/height for the item lacking them.
     expect(items[1].rect.width).toBeGreaterThan(0);
     expect(items[1].rect.height).toBeGreaterThan(0);
-    expect(fonts.f1).toBeDefined();
   });
 
   it("drops covered source runs when a later exported replacement restarts at the same origin", async () => {
@@ -179,7 +173,7 @@ describe("PdfEngine.extractTextAndFonts", () => {
     });
     state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page])) });
 
-    const { items } = await engine.extractTextAndFonts(new Uint8Array([1]));
+    const { items } = await engine.extractText(new Uint8Array([1]));
 
     expect(items.map((item) => item.str)).toEqual(["Invoice subtotal"]);
   });
@@ -188,21 +182,15 @@ describe("PdfEngine.extractTextAndFonts", () => {
     const page0 = makePage({ items: [{ str: "P0", fontName: "a" }] });
     const page1 = makePage({ items: [{ str: "P1", fontName: "b" }] });
     state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page0, page1])) });
-    const { items } = await engine.extractTextAndFonts(new Uint8Array([1]), 1);
+    const { items } = await engine.extractText(new Uint8Array([1]), 1);
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ str: "P1", pageIndex: 1 });
   });
 
-  it("uses real font metadata: OS/2 weight, real PostScript name and italic flags", async () => {
+  it("uses the real PostScript name and italic flag from font metadata", async () => {
     const commonObjs = {
       has: () => true,
-      get: () => ({
-        name: "ABCDEF+Roboto-Italic",
-        bold: false,
-        italic: true,
-        data: REAL_FONT,
-        mimetype: "font/ttf",
-      }),
+      get: () => ({ name: "ABCDEF+Roboto-Italic", bold: false, italic: true }),
     };
     const page = makePage({
       items: [{ str: "Styled", transform: [10, 0, 0, 10, 5, 5], fontName: "sub1", width: 40, height: 10 }],
@@ -211,28 +199,22 @@ describe("PdfEngine.extractTextAndFonts", () => {
     });
     state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page])) });
 
-    const { items, fonts } = await engine.extractTextAndFonts(new Uint8Array([1]));
+    const { items } = await engine.extractText(new Uint8Array([1]));
     expect(items[0].fontName).toBe("Roboto-Italic"); // cleaned real name
     expect(items[0].italic).toBe(true);
-    // fontKey is the subset name; font info built from parsed bytes.
-    const info = fonts.sub1;
-    expect(info).toBeDefined();
-    expect(typeof info.weight === "number" || info.weight === undefined).toBe(true);
-    expect(info.familyName).toBeTruthy();
   });
 
-  it("uses the bold-name fallback weight when the program cannot be parsed", async () => {
+  it("uses the bold flag when the font name carries no weight", async () => {
     const commonObjs = {
       has: () => true,
-      // unparseable bytes -> buildDocumentFontInfo catch -> no weight; bold flag drives 700
-      get: () => ({ name: "g_d0_f9", bold: true, italic: false, data: new Uint8Array([9, 9, 9]) }),
+      get: () => ({ name: "g_d0_f9", bold: true, italic: false }),
     };
     const page = makePage({
       items: [{ str: "BoldByFlag", transform: [10, 0, 0, 10, 0, 0], fontName: "sub2" }],
       commonObjs,
     });
     state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page])) });
-    const { items } = await engine.extractTextAndFonts(new Uint8Array([1]));
+    const { items } = await engine.extractText(new Uint8Array([1]));
     // name heuristic yields 400 (internal id), fontMeta.bold pushes it to 700.
     expect(items[0].fontWeight).toBe(700);
   });
@@ -242,7 +224,7 @@ describe("PdfEngine.extractTextAndFonts", () => {
       items: [{ str: "Heavy", transform: [10, 0, 0, 10, 0, 0], fontName: "Roboto-Bold" }],
     });
     state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page])) });
-    const { items } = await engine.extractTextAndFonts(new Uint8Array([1]));
+    const { items } = await engine.extractText(new Uint8Array([1]));
     expect(items[0].fontWeight).toBe(700);
   });
 
@@ -252,20 +234,17 @@ describe("PdfEngine.extractTextAndFonts", () => {
       operatorListThrows: true,
     });
     state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page])) });
-    const { items, fonts } = await engine.extractTextAndFonts(new Uint8Array([1]));
+    const { items } = await engine.extractText(new Uint8Array([1]));
     expect(items[0].fontName).toBe("subX");
-    expect(fonts.subX).toBeDefined();
-    expect(fonts.subX.bytes).toBeUndefined();
   });
 
-  it("handles items without a fontName (no font key registered)", async () => {
+  it("handles items without a fontName", async () => {
     const page = makePage({
       items: [{ str: "Anon", transform: [10, 0, 0, 10, 0, 0] }],
     });
     state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page])) });
-    const { items, fonts } = await engine.extractTextAndFonts(new Uint8Array([1]));
+    const { items } = await engine.extractText(new Uint8Array([1]));
     expect(items[0].fontName).toBeUndefined();
-    expect(Object.keys(fonts)).toHaveLength(0);
   });
 
   it("caches font metadata reads and tolerates a throwing commonObjs.get", async () => {
@@ -285,37 +264,10 @@ describe("PdfEngine.extractTextAndFonts", () => {
       commonObjs,
     });
     state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page])) });
-    const { items } = await engine.extractTextAndFonts(new Uint8Array([1]));
+    const { items } = await engine.extractText(new Uint8Array([1]));
     expect(items).toHaveLength(2);
     // Second lookup served from cache -> get() called only once.
     expect(getCalls).toBe(1);
-  });
-
-  it("normalizes font program bytes from ArrayBuffer, number[] and unknown sources", async () => {
-    const realArrayBuffer = REAL_FONT.buffer.slice(
-      REAL_FONT.byteOffset,
-      REAL_FONT.byteOffset + REAL_FONT.byteLength,
-    );
-    const cases: Array<{ key: string; data: unknown }> = [
-      { key: "ab", data: realArrayBuffer },
-      { key: "arr", data: [1, 2, 3, 4] },
-      { key: "str", data: "not-bytes" },
-    ];
-    for (const { key, data } of cases) {
-      const commonObjs = {
-        has: () => true,
-        get: () => ({ name: key, bold: false, italic: false, data }),
-      };
-      const page = makePage({
-        items: [{ str: "X", transform: [10, 0, 0, 10, 0, 0], fontName: key }],
-        commonObjs,
-      });
-      state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page])) });
-      const { fonts } = await engine.extractTextAndFonts(new Uint8Array([1]));
-      if (key === "ab") expect(fonts[key].bytes).toBeInstanceOf(Uint8Array);
-      if (key === "arr") expect(fonts[key].bytes).toBeInstanceOf(Uint8Array);
-      if (key === "str") expect(fonts[key].bytes).toBeUndefined();
-    }
   });
 
   it("handles a commonObjs without a has() function and a null object", async () => {
@@ -325,27 +277,23 @@ describe("PdfEngine.extractTextAndFonts", () => {
       commonObjs: { get: () => null },
     });
     state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page])) });
-    const { items } = await engine.extractTextAndFonts(new Uint8Array([1]));
+    const { items } = await engine.extractText(new Uint8Array([1]));
     expect(items[0].fontName).toBe("nh");
   });
 
-  it("coerces non-string name/mimetype font fields to undefined", async () => {
+  it("ignores a non-string font name", async () => {
     const commonObjs = {
       has: () => true,
-      // name and mimetype are non-strings -> typeof checks fall to undefined.
-      get: () => ({ name: 123, bold: 0, italic: 0, data: new Uint8Array(0), mimetype: 5 }),
+      get: () => ({ name: 123, bold: 0, italic: 0 }),
     };
     const page = makePage({
       items: [{ str: "Coerce", transform: [10, 0, 0, 10, 0, 0], fontName: "co" }],
       commonObjs,
     });
     state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page])) });
-    const { items, fonts } = await engine.extractTextAndFonts(new Uint8Array([1]));
+    const { items } = await engine.extractText(new Uint8Array([1]));
     // realFontName undefined -> falls back to the subset name.
     expect(items[0].fontName).toBe("co");
-    expect(fonts.co.mimetype).toBeUndefined();
-    // Zero-length data -> buildDocumentFontInfo skips parsing.
-    expect(fonts.co.bytes?.byteLength ?? 0).toBe(0);
   });
 
   it("defaults x/y and computes font size when transform slots are missing", async () => {
@@ -357,7 +305,7 @@ describe("PdfEngine.extractTextAndFonts", () => {
       ],
     });
     state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page])) });
-    const { items } = await engine.extractTextAndFonts(new Uint8Array([1]));
+    const { items } = await engine.extractText(new Uint8Array([1]));
     expect(items[0].rect.x).toBe(0);
     expect(items[0].rect.y).toBe(0);
     expect(items[0].fontSize).toBe(8);
@@ -368,11 +316,11 @@ describe("PdfEngine.extractTextAndFonts", () => {
       items: [{ str: "Zero", transform: [0, 0, 0, 0, 0, 0], fontName: "z1" }],
     });
     state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page])) });
-    const { items } = await engine.extractTextAndFonts(new Uint8Array([1]));
+    const { items } = await engine.extractText(new Uint8Array([1]));
     expect(items[0].fontSize).toBe(12);
   });
 
-  it("swallows a rejected destroy() in extractTextAndFonts finally", async () => {
+  it("swallows a rejected destroy() in extractText finally", async () => {
     const page = makePage({ items: [{ str: "Bye", transform: [10, 0, 0, 10, 0, 0], fontName: "b" }] });
     const pdf = {
       numPages: 1,
@@ -380,12 +328,12 @@ describe("PdfEngine.extractTextAndFonts", () => {
       getPage: async () => page,
     };
     state.getDocument.mockReturnValue({ promise: Promise.resolve(pdf) });
-    const { items } = await engine.extractTextAndFonts(new Uint8Array([1]));
+    const { items } = await engine.extractText(new Uint8Array([1]));
     expect(items).toHaveLength(1);
   });
 });
 
-describe("PdfEngine.extractTextAndFonts – link annotation import", () => {
+describe("PdfEngine.extractText – link annotation import", () => {
   let engine: PdfEngine;
   beforeEach(() => {
     engine = new PdfEngine();
@@ -410,7 +358,7 @@ describe("PdfEngine.extractTextAndFonts – link annotation import", () => {
       ],
     });
     state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page])) });
-    const { links } = await engine.extractTextAndFonts(new Uint8Array([1]));
+    const { links } = await engine.extractText(new Uint8Array([1]));
     expect(links).toEqual([
       {
         pageIndex: 0,
@@ -456,7 +404,7 @@ describe("PdfEngine.extractTextAndFonts – link annotation import", () => {
     const getDestination = vi.fn(async (name: string) => (name === "namedDest" ? [refB] : null));
     const getPageIndex = vi.fn(async (ref: unknown) => (ref === refA ? 1 : 2));
     state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page], { getDestination, getPageIndex })) });
-    const { links } = await engine.extractTextAndFonts(new Uint8Array([1]));
+    const { links } = await engine.extractText(new Uint8Array([1]));
     expect(links.map((link) => link.target)).toEqual([
       { kind: "page", pageIndex: 1 },
       { kind: "page", pageIndex: 2 },
@@ -478,7 +426,7 @@ describe("PdfEngine.extractTextAndFonts – link annotation import", () => {
       .mockResolvedValueOnce(-1)
       .mockResolvedValueOnce(1.5);
     state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page], { getPageIndex })) });
-    const { links } = await engine.extractTextAndFonts(new Uint8Array([1]));
+    const { links } = await engine.extractText(new Uint8Array([1]));
     expect(links).toEqual([]);
   });
 
@@ -488,7 +436,7 @@ describe("PdfEngine.extractTextAndFonts – link annotation import", () => {
       annotationsThrow: true,
     });
     state.getDocument.mockReturnValue({ promise: Promise.resolve(makePdf([page])) });
-    const { items, links } = await engine.extractTextAndFonts(new Uint8Array([1]));
+    const { items, links } = await engine.extractText(new Uint8Array([1]));
     expect(items).toHaveLength(1);
     expect(links).toEqual([]);
   });
