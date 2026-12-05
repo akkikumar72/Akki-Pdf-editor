@@ -118,7 +118,8 @@ describe("INV-04..06 undo/redo: exhaustive over every 5-step session of a 9-acti
       sessions += 1;
     }
     expect(sessions).toBe(ALPHABET.length ** 5);
-  });
+    // About 1 s locally; CI runners with coverage are several times slower.
+  }, 60_000);
 
   it("the same invariants hold for random long sessions over random operations", () => {
     const actionFor = (state: EditState) => {
