@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import type { EditHistoryEntry, EditState } from "../src/state/editModel";
 import type { EditorController } from "../src/state/useEditorController";
-import type { EditOperation, EditorTool, ExportFormat, LoadedPdf, TextItem } from "../src/types/editor";
+import type { EditOperation, EditorTool, LoadedPdf, TextItem } from "../src/types/editor";
 
 type AppShellStubProps = {
   header: ReactNode;
@@ -12,17 +12,14 @@ type AppShellStubProps = {
   inspector?: ReactNode;
   status: ReactNode;
   children: ReactNode;
-  wrapStage?: (stage: ReactNode) => ReactNode;
 };
 
 type ToolRibbonStubProps = {
   canUndo: boolean;
   canRedo: boolean;
   disabled: boolean;
-  activeTool: EditorTool;
   scale: number;
   documentName: string;
-  onFindReplace: () => void;
   onHome: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -32,8 +29,7 @@ type ToolRibbonStubProps = {
   onRotate: () => void;
   onRotatePage: () => void;
   onRestoreHistory: (id: string) => void;
-  onToolChange: (tool: EditorTool) => void;
-  onExport: (format: ExportFormat) => void;
+  onExport: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
 };
@@ -48,7 +44,7 @@ type InspectorStubProps = {
   operationCount: number;
   pageTextItems: TextItem[];
   onUpdate: (id: string, patch: Partial<EditOperation>) => void;
-  onExport: (format: ExportFormat) => void;
+  onExport: () => void;
   onClose?: () => void;
 };
 
@@ -61,7 +57,6 @@ type PdfCanvasStubProps = {
   activeTool: EditorTool;
   disabled?: boolean;
   pageIndex: number;
-  searchHighlight?: { pageIndex: number; rect: { x: number; y: number; width: number; height: number } } | null;
   selectedIds: string[];
   onDraggingChange: (count: number) => void;
   onNotice: (message: string) => void;
@@ -76,16 +71,6 @@ type PdfCanvasStubProps = {
   onPropertiesOpen: () => void;
 };
 
-type FindReplaceDialogStubProps = {
-  textItems: TextItem[];
-  onAddOperations: (operations: Partial<EditOperation>[]) => void;
-  onHighlight: (
-    highlight: { pageIndex: number; rect: { x: number; y: number; width: number; height: number } } | null,
-  ) => void;
-  onPageChange: (pageIndex: number) => void;
-  onClose: () => void;
-};
-
 const navigateSpy = vi.fn();
 vi.mock("react-router-dom", async (orig) => ({
   ...(await orig<typeof import("react-router-dom")>()),
@@ -94,22 +79,15 @@ vi.mock("react-router-dom", async (orig) => ({
 
 // ---- stub heavy children; each exposes its props through buttons/spans ----
 vi.mock("../src/components/AppShell", () => ({
-  AppShell: ({ header, rail, inspector, status, children, wrapStage }: AppShellStubProps) => {
-    const stage = (
-      <>
-        <div data-testid="inspector">{inspector}</div>
-        <div data-testid="children">{children}</div>
-      </>
-    );
-    return (
-      <div data-testid="app-shell">
-        <div data-testid="header">{header}</div>
-        <div data-testid="rail">{rail}</div>
-        <div data-testid="status">{status}</div>
-        {wrapStage ? wrapStage(stage) : stage}
-      </div>
-    );
-  },
+  AppShell: ({ header, rail, inspector, status, children }: AppShellStubProps) => (
+    <div data-testid="app-shell">
+      <div data-testid="header">{header}</div>
+      <div data-testid="rail">{rail}</div>
+      <div data-testid="status">{status}</div>
+      <div data-testid="inspector">{inspector}</div>
+      <div data-testid="children">{children}</div>
+    </div>
+  ),
 }));
 
 vi.mock("../src/components/ToolRibbon", () => ({
@@ -118,7 +96,6 @@ vi.mock("../src/components/ToolRibbon", () => ({
       <span data-testid="canUndo">{String(props.canUndo)}</span>
       <span data-testid="canRedo">{String(props.canRedo)}</span>
       <span data-testid="disabled">{String(props.disabled)}</span>
-      <span data-testid="activeTool">{props.activeTool}</span>
       <span data-testid="scale">{props.scale}</span>
       <span data-testid="toolbar-document-name">{props.documentName}</span>
       <button onClick={props.onHome}>home</button>
@@ -130,13 +107,9 @@ vi.mock("../src/components/ToolRibbon", () => ({
       <button onClick={props.onRotate}>rotate</button>
       <button onClick={props.onRotatePage}>rotate-page</button>
       <button onClick={() => props.onRestoreHistory("h1")}>restore-history</button>
-      <button onClick={() => props.onToolChange("text")}>tool-change</button>
-      <button onClick={() => props.onToolChange("mark-cross")}>cross-tool</button>
-      <button onClick={() => props.onToolChange("crop")}>crop-tool</button>
-      <button onClick={() => props.onExport("pdf")}>export</button>
+      <button onClick={props.onExport}>export</button>
       <button onClick={props.onZoomIn}>zoom-in</button>
       <button onClick={props.onZoomOut}>zoom-out</button>
-      <button onClick={props.onFindReplace}>find-replace</button>
     </div>
   ),
 }));
@@ -157,7 +130,7 @@ vi.mock("../src/components/Inspector", () => ({
       <span data-testid="op-count">{props.operationCount}</span>
       <span data-testid="page-text-count">{props.pageTextItems.length}</span>
       <button onClick={() => props.onUpdate("id-1", { text: "x" })}>inspector-update</button>
-      <button onClick={() => props.onExport("txt")}>inspector-export</button>
+      <button onClick={props.onExport}>inspector-export</button>
       <button onClick={props.onClose}>close-properties</button>
     </div>
   ),
@@ -178,9 +151,6 @@ vi.mock("../src/components/PdfCanvas", () => ({
       <span data-testid="canvas-tool">{props.activeTool}</span>
       <span data-testid="canvas-disabled">{String(Boolean(props.disabled))}</span>
       <span data-testid="canvas-page">{props.pageIndex}</span>
-      <span data-testid="canvas-highlight">
-        {props.searchHighlight ? String(props.searchHighlight.pageIndex) : "none"}
-      </span>
       <button onClick={() => props.onNotice("hi")}>canvas-notice</button>
       <button onClick={() => props.onOperationAdd({ id: "o" })}>canvas-add</button>
       <button onClick={() => props.onOperationsAdd([{ id: "o1" }, { id: "o2" }])}>canvas-add-many</button>
@@ -196,19 +166,6 @@ vi.mock("../src/components/PdfCanvas", () => ({
   ),
 }));
 
-vi.mock("../src/components/FindReplaceDialog", () => ({
-  FindReplaceDialog: (props: FindReplaceDialogStubProps) => (
-    <div data-testid="find-replace-dialog">
-      <span data-testid="find-text-count">{props.textItems.length}</span>
-      <button onClick={() => props.onAddOperations([{ id: "fr" }])}>fr-add</button>
-      <button onClick={() => props.onHighlight({ pageIndex: 1, rect: { x: 1, y: 2, width: 3, height: 4 } })}>
-        fr-highlight
-      </button>
-      <button onClick={() => props.onPageChange(2)}>fr-page</button>
-      <button onClick={props.onClose}>fr-close</button>
-    </div>
-  ),
-}));
 
 import { EditorContext } from "../src/state/editorContext";
 import { EditorRoute } from "../src/routes/EditorRoute";
@@ -225,7 +182,6 @@ function makeController(overrides: Partial<EditorController> = {}): EditorContro
     scale: 1.18,
     pageIndex: 0,
     status: "Ready",
-    documentFonts: {},
     textItems: [],
     pageTextItems: [],
     pageSizes: [{ width: 612, height: 792 }],
@@ -253,12 +209,15 @@ function makeController(overrides: Partial<EditorController> = {}): EditorContro
     replaceOperations: vi.fn(),
     translateOperations: vi.fn(),
     duplicateSelected: vi.fn(),
-    selectedOperations: [],
     updateOperation: vi.fn(),
     undo: vi.fn(async () => undefined),
     redo: vi.fn(async () => undefined),
     ...overrides,
   } as unknown as EditorController;
+}
+
+function clickSidebarTool(tool: EditorTool) {
+  fireEvent.click(document.querySelector(`.workspace-tool-grid [data-tool="${tool}"]`) as HTMLElement);
 }
 
 function renderRoute(controller: EditorController) {
@@ -394,17 +353,17 @@ describe("EditorRoute - with document", () => {
     expect(controller.rotateCurrentPage).toHaveBeenCalled();
     fireEvent.click(screen.getByText("restore-history"));
     expect(controller.restoreHistoryEntry).toHaveBeenCalledWith("h1");
-    fireEvent.click(screen.getByText("tool-change"));
+    clickSidebarTool("text");
     expect(controller.setActiveTool).toHaveBeenCalledWith("text");
     fireEvent.click(screen.getByText("export"));
-    expect(controller.runExport).toHaveBeenCalledWith("pdf");
+    expect(controller.runExport).toHaveBeenCalled();
   });
 
   it("inserts Cross immediately at the page center and returns to Select", () => {
     const controller = makeController({ scale: 1 });
     renderRoute(controller);
 
-    fireEvent.click(screen.getByText("cross-tool"));
+    clickSidebarTool("mark-cross");
 
     expect(controller.addOperation).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -422,7 +381,7 @@ describe("EditorRoute - with document", () => {
     const controller = makeController({ pageSizes: [] });
     renderRoute(controller);
 
-    fireEvent.click(screen.getByText("cross-tool"));
+    clickSidebarTool("mark-cross");
 
     expect(controller.addOperation).not.toHaveBeenCalled();
     expect(controller.setActiveTool).not.toHaveBeenCalled();
@@ -433,7 +392,7 @@ describe("EditorRoute - with document", () => {
     const controller = makeController({ rotation: 90 });
     renderRoute(controller);
 
-    fireEvent.click(screen.getByText("crop-tool"));
+    clickSidebarTool("crop");
 
     expect(controller.setRotation).toHaveBeenCalledWith(0);
     expect(controller.setActiveTool).toHaveBeenCalledWith("crop");
@@ -473,7 +432,7 @@ describe("EditorRoute - with document", () => {
     fireEvent.click(screen.getByText("inspector-update"));
     expect(controller.updateOperation).toHaveBeenCalledWith("id-1", { text: "x" });
     fireEvent.click(screen.getByText("inspector-export"));
-    expect(controller.runExport).toHaveBeenCalledWith("txt");
+    expect(controller.runExport).toHaveBeenCalled();
 
     fireEvent.click(screen.getByText("canvas-notice"));
     expect(controller.setStatus).toHaveBeenCalledWith("hi");
@@ -550,61 +509,15 @@ describe("EditorRoute - with document", () => {
 
     expect(screen.getByTestId("canvas-disabled")).toHaveTextContent("true");
     fireEvent.click(screen.getByText("canvas-properties"));
-    fireEvent.click(screen.getByText("find-replace"));
     expect(screen.queryByTestId("inspector-cmp")).toBeNull();
-    expect(screen.queryByTestId("find-replace-dialog")).toBeNull();
   });
 });
 
-describe("EditorRoute - find & replace", () => {
-  it("opens the dialog from the ribbon button and closes it, clearing the flag", () => {
+describe("EditorRoute - browser find", () => {
+  it("leaves Cmd+F and Ctrl+F to the browser's own find", () => {
     renderRoute(makeController());
-    expect(screen.queryByTestId("find-replace-dialog")).toBeNull();
-
-    fireEvent.click(screen.getByText("find-replace"));
-    expect(screen.getByTestId("find-replace-dialog")).toBeInTheDocument();
-
-    // Dialog reports a highlight -> forwarded to the canvas.
-    fireEvent.click(screen.getByText("fr-highlight"));
-    expect(screen.getByTestId("canvas-highlight").textContent).toBe("1");
-
-    fireEvent.click(screen.getByText("fr-close"));
-    expect(screen.queryByTestId("find-replace-dialog")).toBeNull();
-    expect(screen.getByTestId("canvas-highlight").textContent).toBe("none");
-  });
-
-  it("opens on Cmd+F and Ctrl+F, preventing the browser find", () => {
-    renderRoute(makeController());
-    const notPrevented = fireEvent.keyDown(window, { key: "f", metaKey: true });
-    // fireEvent returns false when preventDefault was called.
-    expect(notPrevented).toBe(false);
-    expect(screen.getByTestId("find-replace-dialog")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("fr-close"));
-    fireEvent.keyDown(window, { key: "F", ctrlKey: true });
-    expect(screen.getByTestId("find-replace-dialog")).toBeInTheDocument();
-  });
-
-  it("ignores plain keys and modified non-f keys", () => {
-    renderRoute(makeController());
-    fireEvent.keyDown(window, { key: "f" });
-    fireEvent.keyDown(window, { key: "g", metaKey: true });
-    expect(screen.queryByTestId("find-replace-dialog")).toBeNull();
-  });
-
-  it("wires the dialog callbacks to the controller", () => {
-    const controller = makeController({
-      textItems: [{ str: "a", pageIndex: 0, rect: { x: 0, y: 0, width: 1, height: 1 } }] satisfies TextItem[],
-    });
-    renderRoute(controller);
-    fireEvent.click(screen.getByText("find-replace"));
-    expect(screen.getByTestId("find-text-count").textContent).toBe("1");
-
-    fireEvent.click(screen.getByText("fr-add"));
-    expect(controller.addOperations).toHaveBeenCalledWith([{ id: "fr" }]);
-
-    fireEvent.click(screen.getByText("fr-page"));
-    expect(controller.setPageIndex).toHaveBeenCalledWith(2);
+    expect(fireEvent.keyDown(window, { key: "f", metaKey: true })).toBe(true);
+    expect(fireEvent.keyDown(window, { key: "F", ctrlKey: true })).toBe(true);
   });
 });
 
@@ -720,7 +633,7 @@ describe("EditorRoute - history shortcuts", () => {
   });
 });
 
-it("connects sidebar commands to document history, search, selection, and navigation", () => {
+it("connects sidebar commands to document history, selection, and navigation", () => {
   const controller = makeController({
     editState: {
       past: [{ id: "before", label: "Add note", timestamp: 1700000000000, operations: [] }],
@@ -732,8 +645,6 @@ it("connects sidebar commands to document history, search, selection, and naviga
   renderRoute(controller);
   fireEvent.click(screen.getByRole("button", { name: "Open selected properties" }));
   expect(screen.getByTestId("inspector-cmp")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Find text from sidebar" }));
-  expect(screen.getByTestId("find-replace-dialog")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Rotate view from sidebar" }));
   const rotate = (controller.setRotation as Mock).mock.calls[0][0];
   expect(rotate(270)).toBe(0);

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { draftFromTarget, resolveLinkDraft, type LinkDraft, type LinkKind } from "../editor/linkTarget";
 import type { LinkTarget, ViewportRect } from "../types/editor";
+import { cycleFocus } from "../utils/focusCycle";
 import { clampToolbarLeft, getToolbarPlacement, TOOLBAR_FALLBACK_HEIGHT_PX } from "../utils/toolbarPlacement";
 import { Button } from "./ui/button";
 
@@ -97,15 +98,7 @@ export function LinkPropertiesDialog({ request, pageCount, pageWidth, scale }: L
     }
     if (event.key !== "Tab") return;
     /* v8 ignore next -- popoverRef is attached to the always-rendered root div, so the optional-chaining null branch never executes */
-    const focusable = Array.from(popoverRef.current?.querySelectorAll<HTMLElement>("input, button") ?? []);
-    /* v8 ignore next -- the dialog always renders the kind inputs and action buttons, so this guard never executes */
-    if (focusable.length === 0) return;
-    const currentIndex = focusable.indexOf(document.activeElement as HTMLElement);
-    event.preventDefault();
-    const nextIndex = event.shiftKey
-      ? (currentIndex - 1 + focusable.length) % focusable.length
-      : (currentIndex + 1) % focusable.length;
-    focusable[nextIndex]?.focus();
+    cycleFocus(event, Array.from(popoverRef.current?.querySelectorAll<HTMLElement>("input, button") ?? []));
   };
 
   const draftValueFor = (kind: LinkKind) =>

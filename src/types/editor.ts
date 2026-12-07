@@ -8,22 +8,12 @@ export type EditorTool =
   | "erase"
   | "image"
   | "stamp"
-  | "signature"
   | "shape"
   | "shape-ellipse"
   | "shape-line"
   | "shape-arrow"
   | "ink"
   | "link"
-  | "form-text"
-  | "form-multiline"
-  | "form-dropdown"
-  | "form-listbox"
-  | "form-radio"
-  | "form-checkbox"
-  | "form-button"
-  | "form-date"
-  | "form-signature"
   | "mark-check"
   | "mark-cross"
   | "annotate-text"
@@ -36,16 +26,6 @@ export type EditorTool =
 
 export type TextAlign = "left" | "center" | "right";
 export type ShapeKind = "rectangle" | "ellipse" | "line" | "arrow";
-export type FormFieldKind =
-  | "text"
-  | "multiline"
-  | "dropdown"
-  | "listbox"
-  | "radio"
-  | "checkbox"
-  | "button"
-  | "date"
-  | "signature";
 export type AnnotationKind =
   | "note"
   | "callout"
@@ -54,8 +34,6 @@ export type AnnotationKind =
   | "highlight"
   | "freehand-highlight"
   | "draw";
-export type FormBorderStyle = "solid" | "dashed" | "underline";
-export type FormRotation = 0 | 90 | 180 | 270;
 
 export type PdfPoint = {
   x: number;
@@ -80,9 +58,6 @@ export type TextOperation = BaseOperation & {
   type: "text";
   text: string;
   fontFamily: string;
-  cssFontFamily?: string;
-  detectedFontName?: string;
-  embeddedFontKey?: string;
   fontSize: number;
   color: string;
   bold?: boolean;
@@ -120,14 +95,6 @@ export type ImageOperation = BaseOperation & {
   type: "image";
   dataUrl: string;
   mimeType: "image/png" | "image/jpeg";
-};
-
-export type SignatureOperation = BaseOperation & {
-  type: "signature";
-  mode: "typed" | "drawn" | "image";
-  value: string;
-  color: string;
-  fontFamily: string;
 };
 
 export type StampOperation = BaseOperation & {
@@ -208,49 +175,17 @@ export type FormMarkOperation = BaseOperation & {
   color: string;
 };
 
-export type FormFieldOperation = BaseOperation & {
-  type: "form-field";
-  kind: FormFieldKind;
-  name: string;
-  value?: string;
-  defaultValue?: string;
-  options?: string[];
-  selectedValues?: string[];
-  checked?: boolean;
-  required?: boolean;
-  readOnly?: boolean;
-  tooltip?: string;
-  exportValue?: string;
-  groupName?: string;
-  allowCustomText?: boolean;
-  multiSelect?: boolean;
-  buttonLabel?: string;
-  buttonAction?: "none" | "reset" | "print";
-  dateFormat?: "yyyy-MM-dd" | "MM/dd/yyyy" | "dd/MM/yyyy";
-  fillColor?: string;
-  borderColor?: string;
-  borderWidth?: number;
-  borderStyle?: FormBorderStyle;
-  fontFamily?: string;
-  fontSize?: number;
-  textColor?: string;
-  align?: TextAlign;
-  rotation?: FormRotation;
-};
-
 export type EditOperation =
   | TextOperation
   | WhiteoutOperation
   | RedactionOperation
   | ImageOperation
-  | SignatureOperation
   | StampOperation
   | ShapeOperation
   | InkOperation
   | LinkOperation
   | AnnotationOperation
-  | FormMarkOperation
-  | FormFieldOperation;
+  | FormMarkOperation;
 
 /** Replaces one operation with zero or more derived operations in one history entry. */
 export type OperationReplacement = {
@@ -272,38 +207,11 @@ export type TextItem = {
   pageIndex: number;
   rect: PdfRect;
   fontName?: string;
-  fontKey?: string;
   cssFontFamily?: string;
   fontSize?: number;
   fontWeight?: number;
   sampledFontWeight?: number;
   italic?: boolean;
-};
-
-/**
- * One embedded font program extracted from the source PDF, keyed for reuse so the
- * editor can render and export replacement text with the document's actual font
- * instead of a bundled substitute. Built per-load and held in memory only.
- */
-export type DocumentFontInfo = {
-  key: string;
-  postScriptName?: string;
-  familyName?: string;
-  subfamilyName?: string;
-  weight?: number;
-  italic?: boolean;
-  widthClass?: number;
-  bytes?: Uint8Array;
-  mimetype?: string;
-};
-
-export type DocumentFonts = Record<string, DocumentFontInfo>;
-
-export type PageRenderInfo = {
-  pageIndex: number;
-  width: number;
-  height: number;
-  scale: number;
 };
 
 export type LoadedPdf = {
@@ -312,12 +220,6 @@ export type LoadedPdf = {
   pageCount: number;
   fingerprint?: string;
 };
-
-export type EditorDocument = LoadedPdf & {
-  textItems: TextItem[];
-};
-
-export type ExportFormat = "pdf" | "txt" | "csv" | "xlsx";
 
 export type ViewportRect = {
   left: number;

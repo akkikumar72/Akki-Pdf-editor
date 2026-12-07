@@ -21,8 +21,6 @@ describe("operationWriters", () => {
     const font = { widthOfTextAtSize: vi.fn(() => 60) } as unknown as PDFFont;
     const context: WriterContext = {
       getFont: async () => font,
-      getReusedFont: async () => null,
-      embeddedCovers: () => false,
     };
 
     await writeRedaction(page, redaction("Review\tthis\b"), context);
@@ -38,8 +36,7 @@ describe("operationWriters", () => {
     const page = { drawRectangle, drawText } as unknown as PDFPage;
     const context: WriterContext = {
       getFont,
-      getReusedFont: async () => null,
-      embeddedCovers: () => false,
+
     };
 
     await writeRedaction(page, redaction("\b"), context);
@@ -55,8 +52,7 @@ describe("operationWriters", () => {
     const page = { drawRectangle, drawText: vi.fn() } as unknown as PDFPage;
     const context: WriterContext = {
       getFont,
-      getReusedFont: async () => null,
-      embeddedCovers: () => false,
+
     };
 
     await writeRedaction(page, redaction("   "), context);
@@ -71,8 +67,6 @@ describe("operationWriters", () => {
     const font = { widthOfTextAtSize: vi.fn(() => 240) } as unknown as PDFFont;
     const context: WriterContext = {
       getFont: async () => font,
-      getReusedFont: async () => null,
-      embeddedCovers: () => false,
     };
     const operation: TextOperation = {
       id: "text-1",
@@ -94,6 +88,35 @@ describe("operationWriters", () => {
     const options = drawText.mock.calls[0][1] as Record<string, unknown>;
     expect(options).not.toHaveProperty("maxWidth");
     expect(options.lineHeight).toBe(12);
+  });
+
+  it("exports multi-line text one line per draw, each aligned on its own, a font size apart", async () => {
+    const drawText = vi.fn();
+    const page = { drawText } as unknown as PDFPage;
+    const font = { widthOfTextAtSize: vi.fn((text: string) => text.length * 6) } as unknown as PDFFont;
+    const context: WriterContext = {
+      getFont: async () => font,
+    };
+    const operation: TextOperation = {
+      id: "text-2",
+      type: "text",
+      pageIndex: 0,
+      rect: { x: 40, y: 700, width: 120, height: 14 },
+      text: "Total\r\nAmount due\nPaid",
+      fontFamily: "Helvetica",
+      fontSize: 12,
+      color: "#111827",
+      align: "right",
+      createdAt: 1,
+    };
+
+    await writeText(page, operation, 1, context);
+
+    expect(drawText.mock.calls.map(([line, options]) => [line, options.x, options.y])).toEqual([
+      ["Total", 40 + 120 - 30, 700 + 12 * 0.22],
+      ["Amount due", 40 + 120 - 60, 700 + 12 * 0.22 - 12],
+      ["Paid", 40 + 120 - 24, 700 + 12 * 0.22 - 24],
+    ]);
   });
 
   it("exports directed arrows with both arrowhead sides at the drag end", () => {
@@ -144,8 +167,6 @@ describe("operationWriters", () => {
     } as unknown as PDFPage;
     const context: WriterContext = {
       getFont: async () => ({ widthOfTextAtSize: vi.fn() }) as unknown as PDFFont,
-      getReusedFont: async () => null,
-      embeddedCovers: () => false,
     };
     const operation: AnnotationOperation = {
       id: "callout-defaults",
@@ -180,8 +201,6 @@ describe("operationWriters", () => {
     const font = { widthOfTextAtSize: vi.fn() } as unknown as PDFFont;
     const context: WriterContext = {
       getFont: async () => font,
-      getReusedFont: async () => null,
-      embeddedCovers: () => false,
     };
     const operation: AnnotationOperation = {
       id: "callout-right",
@@ -218,8 +237,6 @@ describe("operationWriters", () => {
     const font = { widthOfTextAtSize: vi.fn() } as unknown as PDFFont;
     const context: WriterContext = {
       getFont: async () => font,
-      getReusedFont: async () => null,
-      embeddedCovers: () => false,
     };
 
     await writeAnnotation(page, {
@@ -276,8 +293,6 @@ describe("operationWriters", () => {
     };
     const context: WriterContext = {
       getFont: vi.fn(),
-      getReusedFont: vi.fn(),
-      embeddedCovers: vi.fn(),
     };
 
     await writeAnnotation(page, operation, 1, context);

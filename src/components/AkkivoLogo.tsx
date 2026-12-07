@@ -20,28 +20,20 @@ export function AkkivoMark({ className, ...props }: AkkivoMarkProps) {
   );
 }
 
-type AkkivoLogoProps = {
-  showWordmark?: boolean;
-} & ButtonHTMLAttributes<HTMLButtonElement>;
-
-export function AkkivoLogo({ showWordmark = true, className, type = "button", ...props }: AkkivoLogoProps) {
+export function AkkivoLogo({ className, type = "button", ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button type={type} className={["akkivo-logo", className].filter(Boolean).join(" ")} {...props}>
       <AkkivoMark className="akkivo-logo__mark" aria-hidden="true" />
-      {showWordmark ? <span className="akkivo-logo__wordmark">Akkivo</span> : null}
+      <span className="akkivo-logo__wordmark">Akkivo</span>
     </button>
   );
 }
 
-type AkkivoLogoLinkProps = {
-  showWordmark?: boolean;
-} & AnchorHTMLAttributes<HTMLAnchorElement>;
-
-export function AkkivoLogoLink({ showWordmark = true, className, ...props }: AkkivoLogoLinkProps) {
+export function AkkivoLogoLink({ className, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) {
   return (
     <a className={["akkivo-logo", className].filter(Boolean).join(" ")} {...props}>
       <AkkivoMark className="akkivo-logo__mark" aria-hidden="true" />
-      {showWordmark ? <span className="akkivo-logo__wordmark">Akkivo</span> : null}
+      <span className="akkivo-logo__wordmark">Akkivo</span>
     </a>
   );
 }

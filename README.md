@@ -8,19 +8,17 @@ Local-first PDF editor workbench with an import, edit, apply, and export flow. F
 
 - Import PDFs from disk or create a blank document.
 - Render pages with PDF.js and keep page thumbnails, zoom, rotation, and page controls in one workbench.
-- Add overlay edits: text, whiteout, links, forms, images, signatures, annotations, and shapes.
-- Click existing PDF text in Select mode to create a replacement overlay with closest-match font styling.
-- Inline floating toolbar for selected objects, including searchable font family picker with keyboard support.
-- Export edited PDF, TXT, CSV, and XLSX locally.
+- Add overlay edits: text, whiteout, links, images, stamps, annotations, and shapes.
+- Click existing PDF text in Select mode to create a replacement overlay in the closest standard font, size, weight, and colour.
+- Inline floating toolbar for selected objects, including a font family picker.
+- Export the edited PDF locally.
 
 ## Tech Stack
 
 - React + Vite + TypeScript
 - PDF rendering: `react-pdf` / PDF.js
-- PDF writing: `pdf-lib` + `@pdf-lib/fontkit`
-- Spreadsheet export: minimal OOXML writer built with `fflate` (no SheetJS dependency)
+- PDF writing: `pdf-lib`
 - UI icons: `lucide-react`
-- Font picker: `react-select`
 - Tests: Vitest + Playwright
 - Lint/format: ESLint + Prettier
 
@@ -43,7 +41,12 @@ bun run lint
 bun run test
 bun run build
 bun run e2e
+bun run bench
 ```
+
+The unit suite includes fast-check property tests (`tests/properties/`): one per bug ever fixed
+([catalogue](docs/property-tests.md)), the code's [invariants](docs/invariants.md), and equivalence checks for
+the optimised hot paths ([numbers](docs/performance.md)).
 
 ## Deploy
 
@@ -58,26 +61,6 @@ Forks must set `VITE_SOURCE_REPOSITORY_URL` to their public GitHub repository. I
 **Automatically expose System Environment Variables** so the build receives `VERCEL_GIT_COMMIT_SHA`. Other build
 systems should set `VITE_SOURCE_COMMIT_SHA` to the exact 7-to-40-character Git commit being deployed.
 
-## Payments
-
-Akkivo uses a public [Polar Checkout Link](https://polar.sh/docs/features/checkout/links) for optional Supporter
-payments. The static app never receives a Polar API token.
-
-Copy `.env.example` to `.env.local` and set the public Checkout Link created in the Polar dashboard:
-
-```bash
-VITE_POLAR_SUPPORTER_CHECKOUT_URL=https://buy.polar.sh/polar_cl_REPLACE_ME
-```
-
-Use a `sandbox-api.polar.sh` Checkout Link during acceptance testing, then replace it with the production link before
-deployment.
-
-Follow the complete [Polar sandbox and production runbook](docs/polar-checkout.md) before enabling the checkout CTA.
-
-Configure the Checkout Link's return URL as `https://akkivo.app/pricing` and its success URL as
-`https://akkivo.app/pricing/success?checkout_id={CHECKOUT_ID}`. Never put a Polar organization access token, webhook secret,
-or AI-provider secret in a `VITE_*` variable.
-
 ## Project Shape
 
 - `src/engine/` hides PDF loading, page sizing, text extraction, writing, and export adapters.
@@ -88,7 +71,7 @@ or AI-provider secret in a `VITE_*` variable.
 
 ## Notes
 
-V1 uses professional overlay replacement instead of fragile direct rewriting of arbitrary PDF text streams. When an original embedded font cannot be reused, the app resolves the closest available family and exports with that replacement.
+V1 uses professional overlay replacement instead of fragile direct rewriting of arbitrary PDF text streams. Replacement text uses the closest standard font family (Helvetica, Times or Courier, with bold and italic from the original font name) and exports with it.
 
 ## License
 
@@ -101,6 +84,3 @@ Commercial licences with alternative terms may be available under a separate wri
 [licensing inquiry](https://github.com/akkikumar72/Akki-Pdf-editor/issues) to discuss that option. Third-party
 dependencies and assets retain their own licence terms. See [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and
 [CONTRIBUTING.md](CONTRIBUTING.md). Copyright © 2026 Akkivo.
-
-The Remotion video toolchain uses a separate, non-OSI licence and is not included in the deployed browser app. Do not
-describe the complete development toolchain as entirely open source while those dependencies remain in this repository.

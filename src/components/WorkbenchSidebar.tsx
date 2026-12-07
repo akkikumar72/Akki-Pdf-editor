@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { TOOL_BY_ID } from "../editor/toolRegistry";
 import { WORKSPACE_TOOL_SECTIONS, workspaceToolLabel } from "../editor/workspaceTools";
-import type { EditorTool, ExportFormat } from "../types/editor";
+import type { EditorTool } from "../types/editor";
 import type { EditHistoryEntry } from "../state/editModel";
 import { WorkbenchIcon, type WorkbenchIconName } from "./WorkbenchIcon";
 
@@ -9,8 +9,6 @@ const destinations: { id: string; label: string; icon: WorkbenchIconName; descri
   { id: "tools", label: "All tools", icon: "squares-four", description: "Everything you need, within reach." },
   { id: "pages", label: "Pages", icon: "files", description: "Navigate and organize your document." },
   { id: "annotate", label: "Annotate", icon: "highlighter", description: "Leave a clear mark. Keep the context." },
-  { id: "forms", label: "Forms", icon: "textbox", description: "Build fields people can fill in." },
-  { id: "sign", label: "Sign", icon: "signature", description: "Add your signature and finishing touches." },
   {
     id: "history",
     label: "History",
@@ -32,7 +30,6 @@ type Props = {
   pages: ReactNode;
   onToolChange: (tool: EditorTool) => void;
   onHome: () => void;
-  onFind: () => void;
   onInsertPage: () => void;
   onDeletePage: () => void;
   onRotatePage: () => void;
@@ -43,18 +40,11 @@ type Props = {
   onUndo: () => void;
   onRedo: () => void;
   onRestoreHistory: (id: string) => void;
-  onExport: (format: ExportFormat) => void;
+  onExport: () => void;
   onProperties: () => void;
   onDuplicate: () => void;
   onRemove: () => void;
 };
-
-const exports: { format: ExportFormat; title: string; detail: string; extension: string }[] = [
-  { format: "pdf", title: "Edited PDF", detail: "Your document with all edits applied", extension: "PDF" },
-  { format: "txt", title: "Plain text", detail: "Extract document text", extension: "TXT" },
-  { format: "csv", title: "CSV spreadsheet", detail: "Extract detected table data", extension: "CSV" },
-  { format: "xlsx", title: "Excel workbook", detail: "Table data in a workbook", extension: "XLSX" },
-];
 
 export function WorkbenchSidebar(props: Props) {
   const [active, setActive] = useState("tools");
@@ -85,9 +75,7 @@ export function WorkbenchSidebar(props: Props) {
     if (window.innerWidth < 1000) setCollapsed(true);
   };
   const sections = WORKSPACE_TOOL_SECTIONS.filter((section) => {
-    if (active === "annotate") return ["Annotate & draw", "Shapes"].includes(section.label);
-    if (active === "forms") return section.label === "Form fields";
-    if (active === "sign") return section.label === "Sign & stamp";
+    if (active === "annotate") return section.label !== "Edit document";
     return true;
   }).map((section) => ({
     ...section,
@@ -97,7 +85,7 @@ export function WorkbenchSidebar(props: Props) {
         .includes(query.trim().toLowerCase()),
     ),
   }));
-  const toolPanel = ["tools", "annotate", "forms", "sign"].includes(active);
+  const toolPanel = ["tools", "annotate"].includes(active);
 
   return (
     <div className={`workspace-sidebar${collapsed ? " is-collapsed" : ""}`}>
@@ -203,22 +191,11 @@ export function WorkbenchSidebar(props: Props) {
                   <div className="workspace-empty">
                     <WorkbenchIcon name="magnifying-glass" />
                     <strong>No matching tools</strong>
-                    <p>Try text, signature, crop, or forms.</p>
+                    <p>Try text, stamp, or crop.</p>
                     <button onClick={() => setQuery("")}>Show all tools</button>
                   </div>
                 )}
               </div>
-              {active === "tools" && (
-                <button
-                  className="workspace-action"
-                  disabled={props.disabled}
-                  aria-label="Find text from sidebar"
-                  onClick={props.onFind}
-                >
-                  <WorkbenchIcon name="magnifying-glass" />
-                  Find and replace<kbd>⌘ F</kbd>
-                </button>
-              )}
               <div className="workspace-tip">
                 <WorkbenchIcon name="pencil-line" />
                 <strong>{workspaceToolLabel(props.activeTool)}</strong>
@@ -320,21 +297,15 @@ export function WorkbenchSidebar(props: Props) {
                 </div>
               </div>
               <div className="workspace-export-list">
-                {exports.map((item) => (
-                  <button key={item.format} disabled={props.disabled} onClick={() => props.onExport(item.format)}>
-                    <span className="workspace-file-type">{item.extension}</span>
-                    <span>
-                      <strong>{item.title}</strong>
-                      <small>{item.detail}</small>
-                    </span>
-                    <WorkbenchIcon name="download-simple" />
-                  </button>
-                ))}
+                <button disabled={props.disabled} onClick={props.onExport}>
+                  <span className="workspace-file-type">PDF</span>
+                  <span>
+                    <strong>Edited PDF</strong>
+                    <small>Your document with all edits applied</small>
+                  </span>
+                  <WorkbenchIcon name="download-simple" />
+                </button>
               </div>
-              <p className="workspace-caption">
-                Text and table exports depend on selectable text in the PDF. Scanned documents need OCR, which is not
-                available here.
-              </p>
               <div className="workspace-tip">
                 <WorkbenchIcon name="shield-check" />
                 <strong>Keep the original</strong>
@@ -356,10 +327,6 @@ export function WorkbenchSidebar(props: Props) {
                   <div>
                     <dt>Find tools</dt>
                     <dd>⌘ / Ctrl K</dd>
-                  </div>
-                  <div>
-                    <dt>Find text</dt>
-                    <dd>⌘ / Ctrl F</dd>
                   </div>
                   <div>
                     <dt>Undo</dt>
@@ -388,7 +355,7 @@ export function WorkbenchSidebar(props: Props) {
               <section>
                 <h3>What is supported</h3>
                 <p>
-                  Edit text, annotate, add images and signatures, create forms, organize pages, and export. OCR, PDF
+                  Edit text, annotate, add images and stamps, organize pages, and export. OCR, PDF
                   merging, encryption, and cloud imports are not available.
                 </p>
               </section>

@@ -3,10 +3,6 @@ export const IMAGE_PLACEMENT_MAX = { width: 320, height: 240 };
 /** Fallback size when an image's natural dimensions cannot be read. */
 export const IMAGE_PLACEMENT_FALLBACK = { width: 180, height: 120 };
 
-/** Bounding box a placed signature is scaled into. */
-export const SIGNATURE_PLACEMENT_MAX = { width: 260, height: 110 };
-export const SIGNATURE_PLACEMENT_FALLBACK = { width: 200, height: 64 };
-
 export type ImageBoxSize = { width: number; height: number };
 
 /**

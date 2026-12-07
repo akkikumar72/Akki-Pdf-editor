@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    # ubuntu-latest moved to 26.04, which this Playwright version cannot install Chromium on.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -21,8 +22,6 @@ jobs:
         run: bun install --frozen-lockfile --ignore-scripts
       - name: Typecheck
         run: bun run typecheck
-      - name: Video typecheck
-        run: bun run video:typecheck
       - name: Lint
         run: bun run lint
       - name: Unit tests (with 100% coverage gate)

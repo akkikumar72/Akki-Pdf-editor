@@ -1,6 +1,6 @@
 ---
 name: verify-akki-ui
-description: Verify Akki PDF Editor's UI in a real browser using the agent-browser CLI. Use after an /improve run or any non-trivial feature/bug-fix (anything beyond a one-line tweak) to confirm core flows did not regress — tool switching, overlay selection (inline toolbar + Inspector), undo/redo, and at least one export path (CSV). Drives the local Vite dev server and captures before/after screenshots as evidence. This is the executable companion to the `.cursor/rules/verify-ui-after-changes.mdc` rule and works for any agent (Cursor, Claude Code, Codex, ...).
+description: Verify Akki PDF Editor's UI in a real browser using the agent-browser CLI. Use after an /improve run or any non-trivial feature/bug-fix (anything beyond a one-line tweak) to confirm core flows did not regress — tool switching, overlay selection (inline toolbar + Inspector), undo/redo, and the PDF export. Drives the local Vite dev server and captures before/after screenshots as evidence. This is the executable companion to the `.cursor/rules/verify-ui-after-changes.mdc` rule and works for any agent (Cursor, Claude Code, Codex, ...).
 allowed-tools: Bash(agent-browser:*), Bash(npx agent-browser:*), Bash(bun:*), Bash(curl:*)
 ---
 
@@ -87,7 +87,7 @@ Re-snapshot (`snapshot -i`) before each ref interaction. Use these real anchors:
 | **Tool switching** | In the `Editing tools` toolbar (`role="toolbar" aria-label="Editing tools"`), click Select, then Text | Active tool changes; cursor/affordances update, no console error |
 | **Add + select an overlay** | With Text tool, click on the canvas to add text; switch to Select and click the overlay | The **Inline edit tools** toolbar (`aria-label="Inline edit tools"`: Bold/Italic/Font/Move/Duplicate/Delete) appears AND the **Inspector** (`aria-label="Inspector"`) populates with that operation's props |
 | **Undo / redo** | Trigger undo then redo (toolbar buttons in `History and page controls`, or `press Control+z` / `Control+Shift+z`) | The overlay disappears on undo and returns on redo |
-| **Export (CSV)** | In the Inspector `Export` grid click the **CSV** button (or pick CSV in the `Export format` select) | A CSV download is produced with no error |
+| **Export (PDF)** | In the Inspector `Export` grid click the **PDF** button (or **Download PDF** in the ribbon) | A PDF download is produced with no error |
 
 Capture an after screenshot:
 
@@ -121,8 +121,8 @@ necessary but not sufficient — this interactive pass is required for larger ch
 - Import: `aria-label="Import PDF"`
 - Tools toolbar: `role="toolbar" aria-label="Editing tools"`
 - Inline overlay toolbar: `aria-label="Inline edit tools"` (Bold/Italic/Move/Duplicate/Delete)
-- Inspector panel: `aria-label="Inspector"`; export buttons read `PDF` / `TXT` / `CSV` / `XLSX`
-- Export group / format: `aria-label="Export"`, `aria-label="Export format"`
+- Inspector panel: `aria-label="Inspector"`; its export button reads `PDF`
+- Export group: `aria-label="Export"`
 - Page rail: `aria-label="Pages"`
 
 ## Guardrails

@@ -37,7 +37,6 @@ const TOOL_HINTS: Partial<Record<EditorTool, ToolHint>> = {
 
   image: { armed: "Click a location on the page to add image" },
   stamp: { armed: "Click a location on the page to add a stamp" },
-  signature: { armed: "Click a location on the page to add signature" },
 
   "annotate-text": { armed: "Click a location on the page to add a note" },
   callout: { armed: "Drag a callout box near the content it should point to", drawing: "Click and drag to size the callout" },
@@ -47,25 +46,6 @@ const TOOL_HINTS: Partial<Record<EditorTool, ToolHint>> = {
   underline: { armed: "Drag across text to underline it, or select an area", drawing: "Click and drag to underline" },
   draw: { armed: "Click and drag to draw freehand", drawing: "Drawing freehand" },
   ink: { armed: "Click and drag to add a freehand stroke", drawing: "Drawing freehand stroke" },
-
-  "form-text": { armed: "Make an area selection to place a text field", drawing: "Click and drag to size the field" },
-  "form-multiline": {
-    armed: "Make an area selection to place a text area",
-    drawing: "Click and drag to size the field",
-  },
-  "form-dropdown": { armed: "Make an area selection to place a dropdown", drawing: "Click and drag to size the field" },
-  "form-listbox": { armed: "Make an area selection to place a list box", drawing: "Click and drag to size the field" },
-  "form-radio": {
-    armed: "Make an area selection to place a radio choice",
-    drawing: "Click and drag to size the field",
-  },
-  "form-checkbox": { armed: "Make an area selection to place a checkbox", drawing: "Click and drag to size the field" },
-  "form-button": { armed: "Make an area selection to place a button", drawing: "Click and drag to size the button" },
-  "form-date": { armed: "Make an area selection to place a date field", drawing: "Click and drag to size the field" },
-  "form-signature": {
-    armed: "Make an area selection to reserve a signature box",
-    drawing: "Click and drag to size the box",
-  },
 
   "mark-check": { armed: "Click an existing checkbox on the page to mark it checked" },
   "mark-cross": { armed: "Insert a cross at the page center" },

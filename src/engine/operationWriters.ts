@@ -8,7 +8,6 @@ import type {
   PdfRect,
   RedactionOperation,
   ShapeOperation,
-  SignatureOperation,
   StampOperation,
   TextOperation,
 } from "../types/editor";
@@ -88,8 +87,6 @@ export type FontLookup = (
  */
 export type WriterContext = {
   getFont: FontLookup;
-  getReusedFont: (key: string) => Promise<PDFFont | null>;
-  embeddedCovers: (key: string, text: string) => boolean;
 };
 
 export function writeWhiteoutMask(page: PDFPage, rect: PdfRect, color: string, opacity: number) {
@@ -163,38 +160,35 @@ export async function writeText(page: PDFPage, operation: TextOperation, opacity
     writeWhiteoutMask(page, operation.sourceCoverRect ?? operation.rect, operation.whiteoutColor ?? "#ffffff", 1);
   }
 
-  let font: PDFFont | null = null;
-  if (operation.embeddedFontKey && ctx.embeddedCovers(operation.embeddedFontKey, operation.text)) {
-    font = await ctx.getReusedFont(operation.embeddedFontKey);
-  }
-  if (!font) {
-    font = await ctx.getFont(operation.fontFamily, {
-      bold: operation.bold,
-      italic: operation.italic,
-      fontWeight: operation.fontWeight,
-      fontStyle: operation.fontStyle,
-    });
-  }
+  // The canvas uses `white-space: pre` with `line-height: 1`: each explicit
+  // line break starts a new line one font size lower, aligned on its own.
+  const lines = operation.text.split(/\r\n|[\n\f\r]/);
+  const drawnLines = lines.map(cleanForPdfEncoding);
+  const font = await ctx.getFont(operation.fontFamily, {
+    bold: operation.bold,
+    italic: operation.italic,
+    fontWeight: operation.fontWeight,
+    fontStyle: operation.fontStyle,
+  });
 
   const rect = operation.rect;
-  const textWidth = font.widthOfTextAtSize(cleanForPdfEncoding(operation.text), operation.fontSize);
-  const x =
-    operation.align === "center"
-      ? rect.x + Math.max(0, rect.width - textWidth) / 2
-      : operation.align === "right"
-        ? rect.x + Math.max(0, rect.width - textWidth)
-        : rect.x;
-  page.drawText(operation.text, {
-    x,
-    y: textBaselineDrawY(rect, operation.fontSize),
-    size: operation.fontSize,
-    font,
-    color: hexToRgb(operation.color),
-    opacity,
-    // The canvas uses `white-space: pre`: only explicit newlines wrap and a
-    // narrowed box lets the line overflow visibly. Omitting maxWidth keeps the
-    // exported layout identical instead of adding pdf-lib-only soft wrapping.
-    lineHeight: operation.fontSize,
+  // Every line is measured (the encodability probe) before any is drawn, so
+  // an unencodable line skips the whole operation instead of half-drawing it.
+  const widths = drawnLines.map((line) => font.widthOfTextAtSize(line, operation.fontSize));
+  const baseline = textBaselineDrawY(rect, operation.fontSize);
+  lines.forEach((line, index) => {
+    const slack = Math.max(0, rect.width - widths[index]);
+    page.drawText(line, {
+      x: operation.align === "center" ? rect.x + slack / 2 : operation.align === "right" ? rect.x + slack : rect.x,
+      y: baseline - index * operation.fontSize,
+      size: operation.fontSize,
+      font,
+      color: hexToRgb(operation.color),
+      opacity,
+      // Omitting maxWidth keeps the exported layout identical to the canvas,
+      // where a narrowed box lets the line overflow visibly.
+      lineHeight: operation.fontSize,
+    });
   });
 }
 
@@ -412,24 +406,6 @@ async function drawImageAt(pdf: PDFDocument, page: PDFPage, dataUrl: string, rec
 
 export async function writeImage(pdf: PDFDocument, page: PDFPage, operation: ImageOperation, opacity: number) {
   await drawImageAt(pdf, page, operation.dataUrl, operation.rect, opacity);
-}
-
-export async function writeSignature(pdf: PDFDocument, page: PDFPage, operation: SignatureOperation, opacity: number, ctx: WriterContext) {
-  const rect = operation.rect;
-  if (operation.mode === "image") {
-    await drawImageAt(pdf, page, operation.value, rect, opacity);
-    return;
-  }
-
-  const font = await ctx.getFont(operation.fontFamily);
-  page.drawText(operation.value, {
-    x: rect.x,
-    y: rect.y + rect.height * 0.25,
-    size: Math.min(rect.height * 0.55, 36),
-    font,
-    color: hexToRgb(operation.color),
-    opacity,
-  });
 }
 
 export async function writeStamp(page: PDFPage, operation: StampOperation, opacity: number, ctx: WriterContext) {

@@ -2,14 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   createInkOperation,
   createOperationsForTool,
-  createReplacementOperation,
   createSnappedAnnotationOperations,
   createSnappedRedactionOperations,
-  createTextItemReplacementOperation,
   describeInlineInput,
 } from "../src/editor/operationFactory";
 import type { TextItem } from "../src/types/editor";
-import type { TextMatch } from "../src/utils/textSearch";
 import { padReplacementCoverRect } from "../src/utils/textMetrics";
 
 const textItem: TextItem = {
@@ -123,34 +120,9 @@ describe("operation factory", () => {
     if (operation.type !== "text") throw new Error("Expected text operation");
     expect(operation.text).toBe("Type your text");
     expect(operation.fontFamily).toBe("Helvetica");
-    expect(operation.cssFontFamily?.startsWith('"g_d1_f1", sans-serif')).toBe(true);
     expect(operation.color).toBe("#ffffff");
     expect(operation.whiteout).toBe(false);
     expect(operation.whiteoutColor).toBeUndefined();
-  });
-
-  it("createTextItemReplacementOperation masks the whole item and carries the new text", () => {
-    const operation = createTextItemReplacementOperation(textItem, "Grand total", 792);
-    expect(operation.type).toBe("text");
-    expect(operation.text).toBe("Grand total");
-    expect(operation.pageIndex).toBe(0);
-    expect(operation.whiteout).toBe(true);
-    expect(operation.whiteoutColor).toBe("#ffffff");
-    expect(operation.fontSize).toBe(20);
-    expect(operation.sourceCoverRect).toEqual(padReplacementCoverRect(textItem.rect, 20));
-  });
-
-  it("createReplacementOperation substitutes only the matched occurrence within the item text", () => {
-    const match: TextMatch = {
-      pageIndex: 0,
-      item: textItem,
-      startIndex: 8,
-      endIndex: 13,
-      rect: { x: 139, y: 700, width: 43, height: 20 },
-    };
-    const operation = createReplacementOperation(match, "amount", 792);
-    expect(operation.text).toBe("Invoice amount");
-    expect(operation.whiteout).toBe(true);
   });
 
   it("createSnappedAnnotationOperations keeps rects verbatim and styles per tool", () => {
@@ -174,23 +146,6 @@ describe("operation factory", () => {
 
     const [underline] = createSnappedAnnotationOperations("underline", 0, [rects[1]]);
     expect(underline).toMatchObject({ kind: "underline", color: "#ef4444", opacity: 1, rect: rects[1] });
-  });
-
-  it("creates form fields through resolved inline input fields", () => {
-    const [operation] = createOperationsForTool({
-      activeTool: "form-dropdown",
-      viewportRect: { left: 100, top: 100, width: 160, height: 32 },
-      pageHeight: 792,
-      pageIndex: 0,
-      scale: 1,
-      resolvedFields: { name: "status", options: "Paid, Pending" },
-    });
-
-    expect(operation.type).toBe("form-field");
-    if (operation.type !== "form-field") throw new Error("Expected form-field operation");
-    expect(operation.kind).toBe("dropdown");
-    expect(operation.name).toBe("status");
-    expect(operation.options).toEqual(["Paid", "Pending"]);
   });
 
   const baseInput = {
@@ -257,7 +212,6 @@ describe("operation factory", () => {
     expect(operation.italic).toBeUndefined();
     expect(operation.fontWeight).toBeUndefined();
     expect(operation.fontStyle).toBeUndefined();
-    expect(operation.cssFontFamily).toBeUndefined();
     expect(operation.rect.width).toBeGreaterThanOrEqual(130);
     // Height must track the font's own line height (not a flat constant unrelated to
     // fontSize) so the caret lands at the click point instead of visibly below it.
@@ -562,42 +516,6 @@ describe("operation factory", () => {
     expect(neither.subline).toBeUndefined();
   });
 
-  it("no longer creates signatures through the generic factory (studio flow owns them)", () => {
-    expect(createOperationsForTool({ ...baseInput, activeTool: "signature", resolvedFields: { value: "Akki" } })).toEqual([]);
-    expect(createOperationsForTool({ ...baseInput, activeTool: "signature" })).toEqual([]);
-  });
-
-  it("creates the non-dropdown form kinds", () => {
-    const text = createOperationsForTool({ ...baseInput, activeTool: "form-text", resolvedFields: { name: "name" } })[0];
-    if (text.type !== "form-field") throw new Error("Expected form-field");
-    expect(text.kind).toBe("text");
-    expect(text.options).toBeUndefined();
-    expect(text.checked).toBeUndefined();
-    expect(text.value).toBeUndefined();
-
-    const multiline = createOperationsForTool({
-      ...baseInput,
-      activeTool: "form-multiline",
-      resolvedFields: { name: "notes" },
-    })[0];
-    if (multiline.type !== "form-field") throw new Error("Expected form-field");
-    expect(multiline.kind).toBe("multiline");
-    expect(multiline.rect.height).toBe(76);
-
-    const radio = createOperationsForTool({ ...baseInput, activeTool: "form-radio", resolvedFields: { name: "r" } })[0];
-    if (radio.type !== "form-field") throw new Error("Expected form-field");
-    expect(radio.checked).toBe(false);
-
-    const signature = createOperationsForTool({
-      ...baseInput,
-      activeTool: "form-signature",
-      resolvedFields: { name: "sign" },
-    })[0];
-    if (signature.type !== "form-field") throw new Error("Expected form-field");
-    expect(signature.kind).toBe("signature");
-    expect(signature.value).toBe("Signature");
-  });
-
   it("creates a check mark centered on the click point, not top-left anchored", () => {
     const [mark] = createOperationsForTool({ ...baseInput, activeTool: "mark-check" });
     if (mark.type !== "form-mark") throw new Error("Expected form-mark");
@@ -616,35 +534,6 @@ describe("operation factory", () => {
     expect(mark.rect).toEqual({ x: 39, y: 731, width: 22, height: 22 });
   });
 
-  it("creates deeper form kinds with sensible defaults", () => {
-    const checkbox = createOperationsForTool({ ...baseInput, activeTool: "form-checkbox", resolvedFields: { name: "agree" } })[0];
-    const listbox = createOperationsForTool({ ...baseInput, activeTool: "form-listbox", resolvedFields: { name: "roles", options: "Admin, Viewer" } })[0];
-    const date = createOperationsForTool({ ...baseInput, activeTool: "form-date", resolvedFields: { name: "signed_on" } })[0];
-    const button = createOperationsForTool({
-      ...baseInput,
-      activeTool: "form-button",
-      resolvedFields: { name: "reset", buttonLabel: "Start over", buttonAction: "reset" },
-    })[0];
-    if (checkbox.type !== "form-field" || listbox.type !== "form-field" || date.type !== "form-field" || button.type !== "form-field") {
-      throw new Error("Expected form fields");
-    }
-    expect(checkbox).toMatchObject({ kind: "checkbox", checked: false, exportValue: "Yes" });
-    expect(checkbox.rect).toMatchObject({ width: 22, height: 22 });
-    expect(listbox).toMatchObject({ kind: "listbox", options: ["Admin", "Viewer"], selectedValues: [], multiSelect: false });
-    expect(date).toMatchObject({ kind: "date", dateFormat: "yyyy-MM-dd" });
-    expect(button).toMatchObject({ kind: "button", buttonLabel: "Start over", buttonAction: "reset" });
-  });
-
-  it("uses safe defaults for a button with blank optional settings", () => {
-    const [button] = createOperationsForTool({
-      ...baseInput,
-      activeTool: "form-button",
-      resolvedFields: { name: "reset", buttonLabel: "   " },
-    });
-
-    expect(button).toMatchObject({ kind: "button", buttonLabel: "Reset form", buttonAction: "reset" });
-  });
-
   it("passes page bounds through the generic ink factory path", () => {
     const [ink] = createOperationsForTool({
       ...baseInput,
@@ -657,22 +546,6 @@ describe("operation factory", () => {
     expect(ink.points.every((point) => point.x >= 1 && point.x <= 59 && point.y >= 1 && point.y <= 79)).toBe(true);
   });
 
-  it("bails when the form field name is empty", () => {
-    expect(
-      createOperationsForTool({ ...baseInput, activeTool: "form-text" }),
-    ).toEqual([]);
-  });
-
-  it("defaults dropdown options to empty when the options field is empty", () => {
-    const [operation] = createOperationsForTool({
-      ...baseInput,
-      activeTool: "form-dropdown",
-      resolvedFields: { name: "choice" },
-    });
-    if (operation.type !== "form-field") throw new Error("Expected form-field");
-    expect(operation.options).toEqual([]);
-  });
-
   it("returns an empty list for unhandled tools", () => {
     expect(createOperationsForTool({ ...baseInput, activeTool: "image" })).toEqual([]);
     expect(createOperationsForTool({ ...baseInput, activeTool: "totally-unknown" as never })).toEqual([]);
@@ -681,12 +554,12 @@ describe("operation factory", () => {
 
 describe("describeInlineInput", () => {
   it("describes popovers for annotate-text and stamp", () => {
-    expect(describeInlineInput("annotate-text", [])).toEqual({
+    expect(describeInlineInput("annotate-text")).toEqual({
       title: "Annotation note",
       confirmLabel: "Add note",
       fields: [{ key: "text", label: "Note", defaultValue: "Note" }],
     });
-    const stamp = describeInlineInput("stamp", []);
+    const stamp = describeInlineInput("stamp");
     expect(stamp?.title).toBe("Add stamp");
     expect(stamp?.fields.map((field) => field.key)).toEqual(["label", "author", "dateStyle"]);
     expect(stamp?.fields[0].defaultValue).toBe("Approved");
@@ -699,48 +572,9 @@ describe("describeInlineInput", () => {
     ]);
   });
 
-  it("returns null for the signature tool (handled by the signature studio modal)", () => {
-    expect(describeInlineInput("signature", [])).toBeNull();
-  });
-
-  it("describes a single field for non-dropdown form tools, with an incrementing default name", () => {
-    const first = describeInlineInput("form-text", []);
-    expect(first?.fields).toEqual([{ key: "name", label: "Field name", defaultValue: "text_field_1" }]);
-
-    const existing = createOperationsForTool({
-      viewportRect: { left: 50, top: 50, width: 10, height: 10 },
-      pageHeight: 792,
-      pageIndex: 0,
-      scale: 1,
-      activeTool: "form-text",
-      resolvedFields: { name: "first" },
-    });
-    const second = describeInlineInput("form-text", existing);
-    // index = existing form fields (1) + 1 = 2
-    expect(second?.fields).toEqual([{ key: "name", label: "Field name", defaultValue: "text_field_2" }]);
-  });
-
-  it("describes two fields (name + options) for the dropdown form tool", () => {
-    const descriptor = describeInlineInput("form-dropdown", []);
-    expect(descriptor?.fields).toEqual([
-      { key: "name", label: "Field name", defaultValue: "dropdown_1" },
-      { key: "options", label: "Choices", defaultValue: "Option 1, Option 2", placeholder: "Comma-separated" },
-    ]);
-  });
-
-  it("describes listbox and button inputs while callout creates immediately", () => {
-    expect(describeInlineInput("callout", [])).toBeNull();
-    expect(describeInlineInput("form-listbox", [])?.fields.map((field) => field.key)).toEqual(["name", "options"]);
-    expect(describeInlineInput("form-button", [])?.fields.map((field) => field.key)).toEqual([
-      "name",
-      "buttonLabel",
-      "buttonAction",
-    ]);
-  });
-
   it("returns null for tools that create immediately with no text input", () => {
-    for (const tool of ["select", "text", "whiteout", "highlight", "shape", "ink", "mark-check", "image", "link"] as const) {
-      expect(describeInlineInput(tool, [])).toBeNull();
+    for (const tool of ["select", "text", "whiteout", "highlight", "shape", "ink", "mark-check", "image", "link", "callout"] as const) {
+      expect(describeInlineInput(tool)).toBeNull();
     }
   });
 });

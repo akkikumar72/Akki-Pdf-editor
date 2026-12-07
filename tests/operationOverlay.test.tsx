@@ -1,35 +1,20 @@
-import { act, fireEvent, render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OperationOverlay } from "../src/components/OperationOverlay";
 import { NEW_TEXT_PLACEHOLDER } from "../src/editor/operationFactory";
 import type {
   AnnotationOperation,
-  DocumentFonts,
   EditOperation,
-  FormFieldOperation,
   FormMarkOperation,
   ImageOperation,
   InkOperation,
   LinkOperation,
   RedactionOperation,
   ShapeOperation,
-  SignatureOperation,
   StampOperation,
   TextOperation,
   WhiteoutOperation,
 } from "../src/types/editor";
-
-// ---- mock the embedded font registry so we control the async resolution ----
-let ensureResolver: ((family: string | undefined) => void) | null = null;
-vi.mock("../src/engine/fontRegistry", () => ({
-  cssFamilyForFontKey: (key: string) => `akkiembed-${key}`,
-  ensureEmbeddedFontLoaded: vi.fn(
-    () =>
-      new Promise<string | undefined>((resolve) => {
-        ensureResolver = resolve;
-      }),
-  ),
-}));
 
 // ---- mock caret utils so we can drive every branch of the focus effect ----
 let lastPoint: { x: number; y: number } | null = null;
@@ -96,7 +81,6 @@ function renderOverlay(operation: EditOperation, props: Partial<React.ComponentP
       dragging={props.dragging}
       erasing={props.erasing}
       moveModeActive={props.moveModeActive}
-      documentFonts={props.documentFonts}
       onPointerDown={onPointerDown}
       onStartTextEdit={onStartTextEdit}
       onTextChange={onTextChange}
@@ -108,7 +92,6 @@ function renderOverlay(operation: EditOperation, props: Partial<React.ComponentP
 
 beforeEach(() => {
   vi.clearAllMocks();
-  ensureResolver = null;
   lastPoint = null;
   caretRangeMode = "null";
   caretOutsideNode = null;
@@ -135,14 +118,14 @@ describe("OperationOverlay - text", () => {
     expect(el.className).not.toContain("is-editing");
   });
 
-  it("applies bold/italic/letterSpacing/whiteout and explicit cssFontFamily", () => {
+  it("applies bold/italic/letterSpacing/whiteout and the catalog font's CSS family", () => {
     const { container } = renderOverlay(
       baseText({
         bold: true,
         italic: true,
         letterSpacing: 2,
         whiteout: true,
-        cssFontFamily: '"Custom Family"',
+        fontFamily: "Courier",
       }),
     );
     const el = container.querySelector(".operation--text") as HTMLDivElement;
@@ -151,7 +134,7 @@ describe("OperationOverlay - text", () => {
     expect(el.style.letterSpacing).toBe(`${2 * SCALE}px`);
     // whiteout with default color
     expect(el.style.background).toBe("rgb(255, 255, 255)");
-    expect(el.style.fontFamily).toContain("Custom Family");
+    expect(el.style.fontFamily).toContain("Courier New");
   });
 
   it("honours explicit fontWeight/fontStyle and whiteoutColor", () => {
@@ -372,74 +355,6 @@ describe("OperationOverlay - text", () => {
       spy.mockRestore();
     });
   });
-
-  describe("embedded font handling", () => {
-    it("loads an embedded font and reveals text once ready", async () => {
-      const fonts: DocumentFonts = {
-        "font-a": { key: "font-a", bytes: new Uint8Array([1, 2, 3]) },
-      };
-      const { container } = renderOverlay(baseText({ embeddedFontKey: "font-a" }), { documentFonts: fonts });
-      const el = container.querySelector(".operation--text") as HTMLDivElement;
-      // before ready, opacity is 0
-      expect(el.style.opacity).toBe("0");
-      await act(async () => {
-        ensureResolver?.("akkiembed-font-a");
-        await Promise.resolve();
-      });
-      const after = container.querySelector(".operation--text") as HTMLDivElement;
-      expect(after.style.fontFamily).toContain("akkiembed-font-a");
-      expect(after.style.opacity).toBe("1");
-    });
-
-    it("treats text as ready when embeddedFontKey has no matching bytes", () => {
-      const { container } = renderOverlay(baseText({ embeddedFontKey: "missing" }), { documentFonts: {} });
-      const el = container.querySelector(".operation--text") as HTMLDivElement;
-      expect(el.style.opacity).toBe("1");
-    });
-
-    it("clears embedded family when the key changes to none", async () => {
-      const fonts: DocumentFonts = { "font-a": { key: "font-a", bytes: new Uint8Array([9]) } };
-      const op = baseText({ embeddedFontKey: "font-a" });
-      const { rerender, container } = render(
-        <OperationOverlay
-          operation={op}
-          pageHeight={PAGE_HEIGHT}
-          scale={SCALE}
-          selected={false}
-          documentFonts={fonts}
-          onPointerDown={noop}
-        />,
-      );
-      await act(async () => {
-        ensureResolver?.("akkiembed-font-a");
-        await Promise.resolve();
-      });
-      rerender(
-        <OperationOverlay
-          operation={baseText({ embeddedFontKey: undefined })}
-          pageHeight={PAGE_HEIGHT}
-          scale={SCALE}
-          selected={false}
-          documentFonts={fonts}
-          onPointerDown={noop}
-        />,
-      );
-      const el = container.querySelector(".operation--text") as HTMLDivElement;
-      expect(el.style.opacity).toBe("1");
-    });
-
-    it("cancels a pending font load on unmount without applying", async () => {
-      const fonts: DocumentFonts = { "font-b": { key: "font-b", bytes: new Uint8Array([5]) } };
-      const { unmount } = renderOverlay(baseText({ embeddedFontKey: "font-b" }), { documentFonts: fonts });
-      unmount();
-      await act(async () => {
-        ensureResolver?.("akkiembed-font-b");
-        await Promise.resolve();
-      });
-      // no assertion needed; cancelled branch executed without error
-      expect(true).toBe(true);
-    });
-  });
 });
 
 describe("OperationOverlay - non-text branches", () => {
@@ -478,45 +393,6 @@ describe("OperationOverlay - non-text branches", () => {
     const { container } = renderOverlay(op);
     expect(container.querySelector(".operation--image")).toBeTruthy();
     expect(container.querySelector("img")).toBeNull();
-  });
-
-  it("renders a signature in image mode with a valid value", () => {
-    const op: SignatureOperation = {
-      id: "sig", type: "signature", pageIndex: 0, rect: RECT, createdAt: 1,
-      mode: "image", value: "data:image/jpeg;base64,BBBB", color: "#000", fontFamily: "Inter",
-    };
-    const { container } = renderOverlay(op);
-    expect(container.querySelector('img[alt="Signature"]')).toBeTruthy();
-  });
-
-  it("renders a signature in image mode with an unsafe value (no img)", () => {
-    const op: SignatureOperation = {
-      id: "sig2", type: "signature", pageIndex: 0, rect: RECT, createdAt: 1,
-      mode: "image", value: "nope", color: "#000", fontFamily: "Inter",
-    };
-    const { container } = renderOverlay(op);
-    expect(container.querySelector(".operation--signature")).toBeTruthy();
-    expect(container.querySelector("img")).toBeNull();
-  });
-
-  it("renders a typed signature value", () => {
-    const op: SignatureOperation = {
-      id: "sig3", type: "signature", pageIndex: 0, rect: RECT, createdAt: 1,
-      mode: "typed", value: "Akash", color: "#123456", fontFamily: "Inter",
-    };
-    const { container } = renderOverlay(op);
-    const el = container.querySelector(".operation--signature") as HTMLDivElement;
-    expect(el.textContent).toBe("Akash");
-  });
-
-  it("renders a typed signature with a signature-studio handwriting face", () => {
-    const op: SignatureOperation = {
-      id: "sig4", type: "signature", pageIndex: 0, rect: RECT, createdAt: 1,
-      mode: "typed", value: "Akash", color: "#123456", fontFamily: "Caveat",
-    };
-    const { container } = renderOverlay(op);
-    const el = container.querySelector(".operation--signature") as HTMLDivElement;
-    expect(el.style.fontFamily).toContain("Caveat");
   });
 
   it("renders a stamp with label and colors", () => {
@@ -697,17 +573,6 @@ describe("OperationOverlay - non-text branches", () => {
     expect(el.querySelector("span")).toBeNull();
   });
 
-  it("renders a checked radio form-field as a selected radio", () => {
-    const op: FormFieldOperation = {
-      id: "ff", type: "form-field", kind: "radio", pageIndex: 0, rect: RECT, createdAt: 1,
-      name: "agree", value: "Yes", checked: true,
-    };
-    const { container } = renderOverlay(op);
-    const el = container.querySelector(".operation--form-field") as HTMLDivElement;
-    expect(el.className).toContain("operation--form-radio");
-    expect(el.textContent).toBe("●");
-  });
-
   it("renders dedicated redaction appearance and overlay text", () => {
     const op: RedactionOperation = {
       id: "redaction-1", type: "redaction", mode: "area", pageIndex: 0, rect: RECT, createdAt: 1,
@@ -764,108 +629,9 @@ describe("OperationOverlay - non-text branches", () => {
     expect(points).toContain(`${RECT.width * SCALE},`);
   });
 
-  it("renders checkbox, listbox, button, signature, and date form variants", () => {
-    const cases: Array<[Partial<FormFieldOperation>, string, string]> = [
-      [{ kind: "checkbox", checked: true }, ".operation__form-choice", "✓"],
-      [{ kind: "listbox", options: ["Admin", "Viewer"], selectedValues: ["Viewer"] }, ".operation__form-list .is-selected", "Viewer"],
-      [{ kind: "button", buttonLabel: "Reset form" }, ".operation--form-button strong", "Reset form"],
-      [{ kind: "signature" }, ".operation__form-placeholder", "Sign here"],
-      [{ kind: "date", dateFormat: "dd/MM/yyyy" }, ".operation--form-date", "dd/MM/yyyy"],
-    ];
-    cases.forEach(([overrides, selector, expected], index) => {
-      const op: FormFieldOperation = {
-        id: `field-${index}`, type: "form-field", kind: "text", pageIndex: 0, rect: RECT, createdAt: 1,
-        name: `field_${index}`, ...overrides,
-      };
-      const { container, unmount } = renderOverlay(op);
-      expect(container.querySelector(selector)?.textContent).toContain(expected);
-      unmount();
-    });
-  });
-
-  it("renders sparse form-field fallbacks and unchecked choice states", () => {
-    const cases: Array<[Partial<FormFieldOperation>, string]> = [
-      [{ kind: "checkbox" }, ""],
-      [{ kind: "radio" }, ""],
-      [{ kind: "dropdown" }, "field_2⌄"],
-      [{ kind: "listbox" }, "field_3"],
-      [{ kind: "button" }, "Button"],
-      [{ kind: "date" }, "yyyy-MM-dd▣"],
-    ];
-
-    cases.forEach(([overrides, expected], index) => {
-      const operation: FormFieldOperation = {
-        id: `sparse-field-${index}`,
-        type: "form-field",
-        kind: "text",
-        pageIndex: 0,
-        rect: RECT,
-        createdAt: 1,
-        name: `field_${index}`,
-        ...overrides,
-      };
-      const view = renderOverlay(operation);
-      expect((view.container.querySelector(".operation--form-field") as HTMLDivElement).textContent).toBe(expected);
-      view.unmount();
-    });
-
-    const listbox = renderOverlay({
-      id: "listbox-unselected", type: "form-field", kind: "listbox", pageIndex: 0, rect: RECT, createdAt: 1,
-      name: "roles", options: ["Admin"],
-    });
-    expect(listbox.container.querySelector(".operation__form-list .is-selected")).toBeNull();
-  });
-
-  it("renders form-field appearance modifiers and legacy value fallbacks", () => {
-    const modified: FormFieldOperation = {
-      id: "field-modified", type: "form-field", kind: "text", pageIndex: 0, rect: RECT, createdAt: 1,
-      name: "profile", value: "Ada", tooltip: "Profile name", borderStyle: "dashed", rotation: 90,
-      readOnly: true, required: true,
-    };
-    const modifiedView = renderOverlay(modified);
-    const modifiedElement = modifiedView.container.querySelector(".operation--form-field") as HTMLDivElement;
-    expect(modifiedElement).toHaveTextContent("Ada");
-    expect(modifiedElement).toHaveClass("is-read-only", "is-required");
-    expect(modifiedElement).toHaveAttribute("title", "Profile name");
-    expect(modifiedElement.style.borderStyle).toBe("dashed");
-    expect(modifiedElement.style.transform).toBe("rotate(90deg)");
-    modifiedView.unmount();
-
-    const underline = renderOverlay({
-      id: "field-underline-default", type: "form-field", kind: "text", pageIndex: 0, rect: RECT, createdAt: 1,
-      name: "underlined", borderStyle: "underline",
-    });
-    expect((underline.container.querySelector(".operation--form-field") as HTMLDivElement).style.borderBottomWidth).toBe("2px");
-  });
-
-  it("renders an underline form border only along the bottom edge", () => {
-    const op: FormFieldOperation = {
-      id: "field-underline", type: "form-field", kind: "text", pageIndex: 0, rect: RECT, createdAt: 1,
-      name: "underlined", borderColor: "#334455", borderWidth: 2, borderStyle: "underline",
-    };
-    const { container } = renderOverlay(op, { scale: 2 });
-    const field = container.querySelector(".operation--form-field") as HTMLDivElement;
-    expect(field.style.borderTopWidth).toBe("0px");
-    expect(field.style.borderRightWidth).toBe("0px");
-    expect(field.style.borderLeftWidth).toBe("0px");
-    expect(field.style.borderBottomWidth).toBe("4px");
-    expect(field.style.borderStyle).toBe("solid");
-  });
-
   it("marks an operation while the eraser is targeting it", () => {
     const { container } = renderOverlay(baseText(), { erasing: true });
     expect(container.querySelector(".operation")).toHaveClass("is-erasing");
-  });
-
-  it("renders an unchecked form-field falling back to its name", () => {
-    const op: FormFieldOperation = {
-      id: "ff2", type: "form-field", kind: "text", pageIndex: 0, rect: RECT, createdAt: 1,
-      name: "fullname", checked: false,
-    };
-    const { container } = renderOverlay(op);
-    const el = container.querySelector(".operation--form-field") as HTMLDivElement;
-    expect(el.textContent).not.toContain("✓");
-    expect(el.textContent).toContain("fullname");
   });
 
   it("renders a check-mark glyph for a form-mark operation", () => {

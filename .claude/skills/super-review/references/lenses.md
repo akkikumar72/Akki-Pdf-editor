@@ -8,12 +8,9 @@ they encode invariants from AGENTS.md and bugs this codebase has actually had.
 ### Redaction is fail-closed
 Whiteout masks and `text` ops with `whiteout: true` are redactions, not decorations.
 Read `src/engine/operationWriters.ts` (`writeText`, `writeWhiteoutMask`) and
-`src/engine/pdfEngine.ts` (`savePdf` error handling), plus the data-export mirror in
-`src/engine/exportPipeline.ts` (`effectiveTextItems`) and the Find mirror in
-`src/utils/textSearch.ts` (`isTextItemReplaced`).
+`src/engine/pdfEngine.ts` (`savePdf` error handling).
 Violations: a mask drawn at less than opacity 1; a mask skipped on error while the export
-still downloads; the three mirrors disagreeing on the mask anchor
-(`sourceCoverRect ?? (whiteout ? rect : none)`); TXT/CSV/XLSX emitting text the PDF masks.
+still downloads.
 
 ### Operation-dispatch lockstep
 The `EditOperation` union (`src/types/editor.ts`) is dispatched in lockstep across factory
@@ -40,8 +37,7 @@ connections under storage pressure), and that restored sessions pass through
 ### Sanitization at every entry
 `sanitizeUrl` (`src/utils/url.ts`) must hold at create, edit, and export; only
 http/https/mailto survive, mailto delegates to the email validator, userinfo is rejected.
-CSV/XLSX formula neutralization lives in `exportPipeline.ts` — check it neutralizes
-without corrupting benign cells. File imports go through `src/utils/fileValidation.ts`
+File imports go through `src/utils/fileValidation.ts`
 (size + magic bytes) before parsing. `<img>` overlays render only `data:image/(png|jpeg)`.
 
 ### Engine boundary and cleanup

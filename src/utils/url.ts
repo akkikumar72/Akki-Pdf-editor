@@ -38,10 +38,6 @@ export function sanitizeUrl(raw: string | undefined | null): string | null {
   return url.toString();
 }
 
-export function isSafeUrl(raw: string | undefined | null): boolean {
-  return sanitizeUrl(raw) !== null;
-}
-
 /**
  * Validate an email address (bare or `mailto:`-prefixed) and normalize it to a
  * `mailto:` href, or return `null` when it is not a plausible address. Kept
@@ -57,8 +53,21 @@ export function sanitizeEmailToMailto(raw: string | undefined | null): string | 
   // whitespace) and lets a "contact" link pre-fill a body or add a hidden
   // BCC in the reader's mail client. This sanitizer only ever emits a bare
   // address, so any "?" means the input isn't one.
-  if (address.includes("?")) return null;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return null;
+  //
+  // Mail clients percent-decode the address, so the decoded form must pass
+  // the same checks: otherwise "%3Fbcc=x%40evil.com" smuggles the query back
+  // in, and "%00" or a raw control character reaches the PDF's /URI.
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(address);
+  } catch {
+    return null;
+  }
+  for (const form of [address, decoded]) {
+    // eslint-disable-next-line no-control-regex -- intentional: control characters are the security check
+    if (form.includes("?") || /[\u0000-\u001f\u007f]/.test(form)) return null;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form)) return null;
+  }
   return `mailto:${address}`;
 }
 

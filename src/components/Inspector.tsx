@@ -6,7 +6,6 @@ import {
   Check,
   Circle,
   Copy,
-  FileSpreadsheet,
   FileText,
   SlidersHorizontal,
   Trash2,
@@ -16,61 +15,17 @@ import type {
   AnnotationOperation,
   EditOperation,
   EditOperationPatch,
-  ExportFormat,
-  FormBorderStyle,
-  FormFieldKind,
-  FormFieldOperation,
   FormMarkOperation,
-  FormRotation,
   InkOperation,
   LinkTarget,
   RedactionOperation,
   TextAlign,
   TextItem,
-  TextOperation,
 } from "../types/editor";
-import { describeDetectedFont, describeFallback } from "../engine/fontResolver";
-import {
-  DEFAULT_FORM_FIELD_APPEARANCE,
-  FORM_FIELD_LABELS,
-  normalizeFormFieldOptions,
-  reformatDateFieldValue,
-} from "../editor/formField";
-import { useTextPreview, useTextPreviewDispatch } from "../state/textPreviewContext";
 import { sanitizeEmailToMailto, sanitizeTel, sanitizeUrl } from "../utils/url";
 import { FontFamilySelect } from "./FontFamilySelect";
 
-/** Helper copy under Font — follows live preview when browsing the picker. */
-function TextFontHelper({ operation }: { operation: TextOperation }) {
-  const textPreview = useTextPreview();
-  const fontSource = textPreview?.id === operation.id ? { ...operation, ...textPreview.patch } : operation;
-  if (fontSource.embeddedFontKey) {
-    return (
-      <>
-        Matched the original embedded font
-        {fontSource.detectedFontName ? ` (${fontSource.detectedFontName})` : ""}
-      </>
-    );
-  }
-  if (fontSource.detectedFontName || fontSource.cssFontFamily) {
-    return <>{describeDetectedFont(fontSource.detectedFontName, fontSource.cssFontFamily, fontSource.fontFamily)}</>;
-  }
-  return <>{describeFallback(fontSource.fontFamily)}</>;
-}
-
 type OperationUpdater = (patch: EditOperationPatch) => void;
-
-const FORM_KINDS: FormFieldKind[] = [
-  "text",
-  "multiline",
-  "dropdown",
-  "listbox",
-  "radio",
-  "checkbox",
-  "button",
-  "date",
-  "signature",
-];
 
 function OpacityControl({ value, update }: { value: number | undefined; update: OperationUpdater }) {
   return (
@@ -226,435 +181,6 @@ function CalloutControls({ operation, update }: { operation: AnnotationOperation
   );
 }
 
-function FormFieldControls({ operation, update }: { operation: FormFieldOperation; update: OperationUpdater }) {
-  const isTextValue = operation.kind === "text" || operation.kind === "multiline" || operation.kind === "date";
-  const isChoice = operation.kind === "dropdown" || operation.kind === "listbox";
-  const isCheckable = operation.kind === "checkbox" || operation.kind === "radio";
-  const isButton = operation.kind === "button";
-  const options = normalizeFormFieldOptions(operation.options);
-  const selectedValues = operation.selectedValues ?? (operation.value ? [operation.value] : []);
-  const allowsMultiple = operation.kind === "listbox" && Boolean(operation.multiSelect);
-
-  return (
-    <>
-      <label>
-        Field type
-        <select
-          value={operation.kind}
-          onChange={(event) => update({ kind: event.currentTarget.value as FormFieldKind })}
-        >
-          {FORM_KINDS.map((kind) => (
-            <option key={kind} value={kind}>
-              {FORM_FIELD_LABELS[kind]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Field name
-        <input
-          value={operation.name}
-          autoComplete="off"
-          onChange={(event) => update({ name: event.currentTarget.value })}
-        />
-      </label>
-
-      {isTextValue ? (
-        <>
-          <label>
-            Value
-            {operation.kind === "multiline" ? (
-              <textarea
-                value={operation.value ?? ""}
-                onChange={(event) => update({ value: event.currentTarget.value })}
-              />
-            ) : (
-              <input
-                type="text"
-                inputMode={operation.kind === "date" ? "numeric" : undefined}
-                placeholder={operation.kind === "date" ? (operation.dateFormat ?? "yyyy-MM-dd") : undefined}
-                value={operation.value ?? ""}
-                onChange={(event) => update({ value: event.currentTarget.value })}
-              />
-            )}
-          </label>
-          <label>
-            Default value
-            <input
-              type="text"
-              inputMode={operation.kind === "date" ? "numeric" : undefined}
-              placeholder={operation.kind === "date" ? (operation.dateFormat ?? "yyyy-MM-dd") : undefined}
-              value={operation.defaultValue ?? ""}
-              onChange={(event) => update({ defaultValue: event.currentTarget.value })}
-            />
-          </label>
-        </>
-      ) : null}
-
-      {isChoice ? (
-        <>
-          <label>
-            Options
-            <textarea
-              aria-describedby={`form-options-help-${operation.id}`}
-              value={(operation.options ?? []).join("\n")}
-              onChange={(event) => update({ options: event.currentTarget.value.split(/\r?\n/) })}
-              onBlur={(event) => {
-                const normalized = normalizeFormFieldOptions(event.currentTarget.value.split(/\r?\n/));
-                const permitsCustomValue = operation.kind === "dropdown" && Boolean(operation.allowCustomText);
-                const nextSelectedValues = permitsCustomValue
-                  ? selectedValues
-                  : selectedValues.filter((value) => normalized.includes(value));
-                const nextDefaultValue =
-                  operation.defaultValue === undefined ||
-                  permitsCustomValue ||
-                  normalized.includes(operation.defaultValue)
-                    ? operation.defaultValue
-                    : undefined;
-                update({
-                  options: normalized,
-                  selectedValues: nextSelectedValues,
-                  value: nextSelectedValues[0] ?? "",
-                  defaultValue: nextDefaultValue,
-                });
-              }}
-            />
-          </label>
-          <p id={`form-options-help-${operation.id}`} className="helper-text">
-            One option per line.
-          </p>
-          <label>
-            {allowsMultiple ? "Selected choices" : "Selected choice"}
-            <select
-              multiple={allowsMultiple}
-              size={allowsMultiple ? Math.min(5, Math.max(2, options.length)) : undefined}
-              value={allowsMultiple ? selectedValues : (selectedValues[0] ?? "")}
-              onChange={(event) => {
-                const values = Array.from(event.currentTarget.selectedOptions, (option) => option.value);
-                update({ selectedValues: values, value: values[0] ?? "" });
-              }}
-            >
-              {!allowsMultiple ? <option value="">No selection</option> : null}
-              {options.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Default choice
-            <select
-              value={operation.defaultValue ?? ""}
-              onChange={(event) => update({ defaultValue: event.currentTarget.value || undefined })}
-            >
-              <option value="">No default</option>
-              {options.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-          {operation.kind === "dropdown" ? (
-            <>
-              <label className="checkbox-row">
-                <input
-                  type="checkbox"
-                  checked={operation.allowCustomText ?? false}
-                  onChange={(event) => {
-                    const allowCustomText = event.currentTarget.checked;
-                    if (allowCustomText) {
-                      update({ allowCustomText });
-                      return;
-                    }
-                    const nextSelectedValues = selectedValues.filter((value) => options.includes(value)).slice(0, 1);
-                    update({
-                      allowCustomText,
-                      selectedValues: nextSelectedValues,
-                      value: nextSelectedValues[0] ?? "",
-                      defaultValue:
-                        operation.defaultValue === undefined || options.includes(operation.defaultValue)
-                          ? operation.defaultValue
-                          : undefined,
-                    });
-                  }}
-                />
-                Allow custom text
-              </label>
-              {operation.allowCustomText ? (
-                <label>
-                  Custom value
-                  <input
-                    value={operation.value ?? ""}
-                    onChange={(event) =>
-                      update({
-                        value: event.currentTarget.value,
-                        selectedValues: event.currentTarget.value ? [event.currentTarget.value] : [],
-                      })
-                    }
-                  />
-                </label>
-              ) : null}
-            </>
-          ) : (
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={operation.multiSelect ?? false}
-                onChange={(event) => {
-                  const multiSelect = event.currentTarget.checked;
-                  if (multiSelect) {
-                    update({ multiSelect });
-                    return;
-                  }
-                  const nextSelectedValues = selectedValues.slice(0, 1);
-                  update({
-                    multiSelect,
-                    selectedValues: nextSelectedValues,
-                    value: nextSelectedValues[0] ?? "",
-                  });
-                }}
-              />
-              Allow multiple selections
-            </label>
-          )}
-        </>
-      ) : null}
-
-      {operation.kind === "radio" ? (
-        <label>
-          Group name
-          <input
-            value={operation.groupName ?? ""}
-            onChange={(event) => update({ groupName: event.currentTarget.value })}
-          />
-        </label>
-      ) : null}
-
-      {isCheckable ? (
-        <>
-          <label>
-            Export value
-            <input
-              value={operation.exportValue ?? "Yes"}
-              onChange={(event) => update({ exportValue: event.currentTarget.value })}
-            />
-          </label>
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={operation.checked ?? false}
-              onChange={(event) => update({ checked: event.currentTarget.checked })}
-            />
-            {operation.kind === "checkbox" ? "Checked" : "Selected"}
-          </label>
-        </>
-      ) : null}
-
-      {isButton ? (
-        <>
-          <label>
-            Button label
-            <input
-              value={operation.buttonLabel ?? operation.value ?? "Button"}
-              onChange={(event) => update({ buttonLabel: event.currentTarget.value })}
-            />
-          </label>
-          <label>
-            Button action
-            <select
-              value={operation.buttonAction ?? "none"}
-              onChange={(event) =>
-                update({ buttonAction: event.currentTarget.value as FormFieldOperation["buttonAction"] })
-              }
-            >
-              <option value="none">No action</option>
-              <option value="reset">Reset form</option>
-              <option value="print">Print document</option>
-            </select>
-          </label>
-        </>
-      ) : null}
-
-      {operation.kind === "date" ? (
-        <label>
-          Date format
-          <select
-            value={operation.dateFormat ?? "yyyy-MM-dd"}
-            onChange={(event) => {
-              const dateFormat = event.currentTarget.value as NonNullable<FormFieldOperation["dateFormat"]>;
-              const previousFormat = operation.dateFormat ?? "yyyy-MM-dd";
-              update({
-                dateFormat,
-                value: reformatDateFieldValue(operation.value, previousFormat, dateFormat),
-                defaultValue: reformatDateFieldValue(operation.defaultValue, previousFormat, dateFormat),
-              });
-            }}
-          >
-            <option value="yyyy-MM-dd">YYYY-MM-DD</option>
-            <option value="MM/dd/yyyy">MM/DD/YYYY</option>
-            <option value="dd/MM/yyyy">DD/MM/YYYY</option>
-          </select>
-        </label>
-      ) : null}
-
-      {operation.kind === "signature" ? (
-        <p className="helper-text" role="note">
-          Signature boxes export as interactive text placeholders. Use the Signature tool to place a visible typed,
-          drawn, or image signature.
-        </p>
-      ) : null}
-      {operation.kind === "date" ? (
-        <p className="helper-text">Automatic date formatting depends on PDF viewer JavaScript support.</p>
-      ) : null}
-      {operation.kind === "button" && operation.buttonAction === "print" ? (
-        <p className="helper-text">Some PDF viewers block print actions until the reader approves them.</p>
-      ) : null}
-
-      <label>
-        Tooltip
-        <input value={operation.tooltip ?? ""} onChange={(event) => update({ tooltip: event.currentTarget.value })} />
-      </label>
-      {!isButton ? (
-        <>
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={operation.required ?? false}
-              onChange={(event) => update({ required: event.currentTarget.checked })}
-            />
-            Required
-          </label>
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={operation.readOnly ?? false}
-              onChange={(event) => update({ readOnly: event.currentTarget.checked })}
-            />
-            Read only
-          </label>
-        </>
-      ) : null}
-
-      <div className="panel-heading panel-heading--small">
-        <span>Appearance</span>
-      </div>
-      <div className="field-grid" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
-        <label>
-          Fill color
-          <input
-            type="color"
-            value={operation.fillColor ?? DEFAULT_FORM_FIELD_APPEARANCE.fillColor}
-            onChange={(event) => update({ fillColor: event.currentTarget.value })}
-          />
-        </label>
-        <label>
-          Border color
-          <input
-            type="color"
-            value={operation.borderColor ?? DEFAULT_FORM_FIELD_APPEARANCE.borderColor}
-            onChange={(event) => update({ borderColor: event.currentTarget.value })}
-          />
-        </label>
-      </div>
-      <div className="field-grid">
-        <label>
-          Font size
-          <input
-            type="number"
-            min={6}
-            max={72}
-            step={1}
-            value={operation.fontSize ?? DEFAULT_FORM_FIELD_APPEARANCE.fontSize}
-            onChange={(event) => {
-              if (!event.currentTarget.value.trim()) return;
-              const fontSize = Number(event.currentTarget.value);
-              if (Number.isFinite(fontSize) && fontSize > 0) update({ fontSize });
-            }}
-            onBlur={(event) => {
-              const fontSize = Number(event.currentTarget.value);
-              if (!event.currentTarget.value.trim() || !Number.isFinite(fontSize) || fontSize <= 0) {
-                update({ fontSize: DEFAULT_FORM_FIELD_APPEARANCE.fontSize });
-              }
-            }}
-          />
-        </label>
-        <label>
-          Text color
-          <input
-            type="color"
-            value={operation.textColor ?? DEFAULT_FORM_FIELD_APPEARANCE.textColor}
-            onChange={(event) => update({ textColor: event.currentTarget.value })}
-          />
-        </label>
-      </div>
-      <label>
-        Font family
-        <input
-          value={operation.fontFamily ?? DEFAULT_FORM_FIELD_APPEARANCE.fontFamily}
-          onChange={(event) => update({ fontFamily: event.currentTarget.value })}
-        />
-      </label>
-      <div className="field-grid" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
-        <label>
-          Border width
-          <input
-            type="number"
-            min={0}
-            max={12}
-            step={0.5}
-            value={operation.borderWidth ?? DEFAULT_FORM_FIELD_APPEARANCE.borderWidth}
-            onChange={(event) => update({ borderWidth: Number(event.currentTarget.value) })}
-          />
-        </label>
-        <label>
-          Border style
-          <select
-            value={operation.borderStyle ?? DEFAULT_FORM_FIELD_APPEARANCE.borderStyle}
-            onChange={(event) => update({ borderStyle: event.currentTarget.value as FormBorderStyle })}
-          >
-            <option value="solid">Solid</option>
-            <option value="dashed">Dashed</option>
-            <option value="underline">Underline</option>
-          </select>
-        </label>
-      </div>
-      <div className="segmented" aria-label="Field text alignment">
-        {(
-          [
-            ["left", AlignLeft],
-            ["center", AlignCenter],
-            ["right", AlignRight],
-          ] as Array<[TextAlign, typeof AlignLeft]>
-        ).map(([align, Icon]) => (
-          <button
-            type="button"
-            key={align}
-            aria-label={`Align ${align}`}
-            aria-pressed={(operation.align ?? DEFAULT_FORM_FIELD_APPEARANCE.align) === align}
-            onClick={() => update({ align })}
-          >
-            <Icon aria-hidden="true" />
-          </button>
-        ))}
-      </div>
-      <label>
-        Rotation
-        <select
-          value={operation.rotation ?? DEFAULT_FORM_FIELD_APPEARANCE.rotation}
-          onChange={(event) => update({ rotation: Number(event.currentTarget.value) as FormRotation })}
-        >
-          <option value={0}>0°</option>
-          <option value={90}>90°</option>
-          <option value={180}>180°</option>
-          <option value={270}>270°</option>
-        </select>
-      </label>
-    </>
-  );
-}
-
 type InspectorProps = {
   operation?: EditOperation;
   operationCount: number;
@@ -664,7 +190,7 @@ type InspectorProps = {
   selectedCount: number;
   onDuplicateSelected: () => void;
   onClose?: () => void;
-  onExport: (format: ExportFormat) => void;
+  onExport: () => void;
   onRemoveSelected: () => void;
   onUpdate: (id: string, patch: EditOperationPatch) => void;
 };
@@ -681,7 +207,6 @@ function InspectorComponent({
   onRemoveSelected,
   onUpdate,
 }: InspectorProps) {
-  const previewTextOperation = useTextPreviewDispatch();
   const update = (patch: EditOperationPatch) => {
     /* v8 ignore next -- every `update` caller renders only inside the `operation`-present block, so the guard's false branch is unreachable */
     if (operation) onUpdate(operation.id, patch);
@@ -746,14 +271,9 @@ function InspectorComponent({
                   aria-label="Font"
                   className="inspector-font-select"
                   value={operation.fontFamily}
-                  variant="inspector"
-                  onCommit={(patch) => update(patch)}
-                  onPreview={(patch) => previewTextOperation(operation.id, patch)}
+                  onChange={(fontFamily) => update({ fontFamily })}
                 />
               </label>
-              <p className="helper-text">
-                <TextFontHelper operation={operation} />
-              </p>
               <div className="field-grid">
                 <label>
                   Size
@@ -825,11 +345,10 @@ function InspectorComponent({
             </>
           ) : null}
 
-          {operation.type !== "form-field" &&
-          ("opacity" in operation ||
-            operation.type === "ink" ||
-            operation.type === "redaction" ||
-            (operation.type === "annotation" && operation.kind === "callout")) ? (
+          {"opacity" in operation ||
+          operation.type === "ink" ||
+          operation.type === "redaction" ||
+          (operation.type === "annotation" && operation.kind === "callout") ? (
             <OpacityControl value={operation.opacity} update={update} />
           ) : null}
 
@@ -973,17 +492,6 @@ function InspectorComponent({
             </>
           ) : null}
 
-          {operation.type === "signature" && operation.mode === "typed" ? (
-            <label>
-              Color
-              <input
-                type="color"
-                value={operation.color}
-                onChange={(event) => update({ color: event.currentTarget.value })}
-              />
-            </label>
-          ) : null}
-
           {operation.type === "form-mark" ? (
             <>
               <div className="segmented" aria-label="Mark style">
@@ -1010,7 +518,6 @@ function InspectorComponent({
             </>
           ) : null}
 
-          {operation.type === "form-field" ? <FormFieldControls operation={operation} update={update} /> : null}
         </div>
       )}
 
@@ -1020,17 +527,8 @@ function InspectorComponent({
           <strong>{operationCount} edits</strong>
         </div>
         <div className="export-grid">
-          <button onClick={() => onExport("pdf")}>
+          <button onClick={onExport}>
             <FileText aria-hidden="true" /> PDF
-          </button>
-          <button onClick={() => onExport("txt")}>
-            <FileText aria-hidden="true" /> TXT
-          </button>
-          <button onClick={() => onExport("csv")}>
-            <FileSpreadsheet aria-hidden="true" /> CSV
-          </button>
-          <button onClick={() => onExport("xlsx")}>
-            <FileSpreadsheet aria-hidden="true" /> XLSX
           </button>
         </div>
       </section>

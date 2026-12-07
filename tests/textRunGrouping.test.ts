@@ -3,6 +3,7 @@ import {
   collapseSupersededPaintRuns,
   findNearbyTextRunForStyle,
   groupEditableTextRuns,
+  sortInReadingOrder,
 } from "../src/utils/textRunGrouping";
 import type { TextItem } from "../src/types/editor";
 
@@ -59,24 +60,24 @@ describe("groupEditableTextRuns", () => {
   });
 
   it("keeps only the later text layer when an exported replacement repaints a run", () => {
-    const runs = groupEditableTextRuns([
+    const runs = groupEditableTextRuns(collapseSupersededPaintRuns([
       item({ str: "Invoice", rect: { x: 10, y: 700, width: 50, height: 12 } }),
       item({ str: "total", rect: { x: 64, y: 700, width: 34, height: 12 } }),
       // PDF export appends the replacement after the covered source operators.
       item({ str: "Invoice subtotal", rect: { x: 10, y: 700, width: 96, height: 12 } }),
-    ]);
+    ]));
 
     expect(runs).toHaveLength(1);
     expect(runs[0].str).toBe("Invoice subtotal");
   });
 
   it("keeps only the newest layer across repeated exports even when the new text is shorter", () => {
-    const runs = groupEditableTextRuns([
+    const runs = groupEditableTextRuns(collapseSupersededPaintRuns([
       item({ str: "Invoice", rect: { x: 10, y: 700, width: 50, height: 12 } }),
       item({ str: "total", rect: { x: 64, y: 700, width: 34, height: 12 } }),
       item({ str: "Invoice subtotal", rect: { x: 10, y: 700, width: 96, height: 12 } }),
       item({ str: "Paid", rect: { x: 10, y: 700, width: 24, height: 12 } }),
-    ]);
+    ]));
 
     expect(runs).toHaveLength(1);
     expect(runs[0].str).toBe("Paid");
@@ -161,5 +162,69 @@ describe("findNearbyTextRunForStyle", () => {
   it("skips runs that are too far horizontally even on the same line", () => {
     const found = findNearbyTextRunForStyle({ left: 500, top: 82, width: 1, height: 12 }, runs, 792, 1);
     expect(found).toBeUndefined();
+  });
+});
+
+describe("sortInReadingOrder", () => {
+  it("orders by page, then line top to bottom, then x, keeping a drifting baseline on one line", () => {
+    const sorted = sortInReadingOrder([
+      item({ str: "p1", pageIndex: 1, rect: { x: 0, y: 700, width: 5, height: 10 } }),
+      item({ str: "c", rect: { x: 100, y: 701.9, width: 5, height: 10 } }),
+      item({ str: "low", rect: { x: 0, y: 600, width: 5, height: 10 } }),
+      item({ str: "a", rect: { x: 0, y: 700, width: 5, height: 10 } }),
+      item({ str: "b", rect: { x: 50, y: 701, width: 5, height: 10 } }),
+    ]);
+    expect(sorted.map((entry) => entry.str)).toEqual(["a", "b", "c", "low", "p1"]);
+  });
+
+  it("gives NaN coordinates and pages a fixed place after every number", () => {
+    const sorted = sortInReadingOrder([
+      item({ str: "nan-page", pageIndex: Number.NaN }),
+      item({ str: "nan-y", rect: { x: 0, y: Number.NaN, width: 5, height: 10 } }),
+      item({ str: "nan-x-2", rect: { x: Number.NaN, y: 700, width: 5, height: 10 } }),
+      item({ str: "nan-x-1", rect: { x: Number.NaN, y: 700, width: 5, height: 10 } }),
+      item({ str: "first", rect: { x: 0, y: 700, width: 5, height: 10 } }),
+      item({ str: "nan-page-2", pageIndex: Number.NaN }),
+    ]);
+    expect(sorted.map((entry) => entry.str)).toEqual(["first", "nan-x-2", "nan-x-1", "nan-y", "nan-page", "nan-page-2"]);
+  });
+});
+
+describe("collapseSupersededPaintRuns index", () => {
+  it("finds runs across huge or non-finite coordinates by scanning the page", () => {
+    const collapsed = collapseSupersededPaintRuns([
+      item({ str: "huge", rect: { x: 10, y: 1e300, width: 40, height: 12 } }),
+      item({ str: "huge-repaint", rect: { x: 10, y: 1e300, width: 40, height: 12 } }),
+      item({ str: "inf", rect: { x: 10, y: Number.POSITIVE_INFINITY, width: 40, height: 12 } }),
+    ]);
+    expect(collapsed.map((entry) => entry.str)).toEqual(["huge-repaint", "inf"]);
+  });
+
+  it("moves a restarted run to its new line band", () => {
+    const collapsed = collapseSupersededPaintRuns([
+      // Middle at y=704 sits on a bucket edge; the 1pt-lower repaint lands in the bucket below.
+      item({ str: "old", rect: { x: 10, y: 698, width: 40, height: 12 } }),
+      item({ str: "new", rect: { x: 10, y: 697, width: 40, height: 12 } }),
+      item({ str: "next", rect: { x: 52, y: 697, width: 20, height: 12 } }),
+    ]);
+    expect(collapsed.map((entry) => entry.str)).toEqual(["new", "next"]);
+  });
+  it("looks only at nearby line bands on a page with many lines", () => {
+    const lines = Array.from({ length: 12 }, (_, index) => item({ str: `line ${index}`, rect: { x: 10, y: 700 - index * 20, width: 40, height: 12 } }));
+    const collapsed = collapseSupersededPaintRuns([
+      ...lines,
+      // Too far right to join line 5: a second run in the same band.
+      item({ str: "far", rect: { x: 300, y: 600, width: 40, height: 12 } }),
+      // Overlaps line 5's run without restarting it, so it joins at gap 0.
+      item({ str: "overlap", rect: { x: 30, y: 600, width: 40, height: 12 } }),
+      item({ str: "repaint", rect: { x: 10, y: 480, width: 40, height: 12 } }),
+    ]);
+    expect(collapsed.map((entry) => entry.str)).toEqual([
+      ...lines.slice(0, 6).map((entry) => entry.str),
+      "overlap",
+      ...lines.slice(6, 11).map((entry) => entry.str),
+      "repaint",
+      "far",
+    ]);
   });
 });

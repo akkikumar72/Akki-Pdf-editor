@@ -16,7 +16,6 @@ function props(overrides: Partial<React.ComponentProps<typeof WorkbenchSidebar>>
     pages: <div>Document thumbnails</div>,
     onToolChange: vi.fn(),
     onHome: vi.fn(),
-    onFind: vi.fn(),
     onInsertPage: vi.fn(),
     onDeletePage: vi.fn(),
     onRotatePage: vi.fn(),
@@ -41,23 +40,18 @@ describe("workspace sidebar", () => {
   it("searches the tool library, recovers from no results, and activates the chosen tool", () => {
     const p = props();
     render(<WorkbenchSidebar {...p} />);
-    fireEvent.change(screen.getByLabelText("Search tools"), { target: { value: "dropdown" } });
-    fireEvent.click(screen.getByRole("button", { name: "Dropdown" }));
-    expect(p.onToolChange).toHaveBeenCalledWith("form-dropdown");
+    fireEvent.change(screen.getByLabelText("Search tools"), { target: { value: "rectangle" } });
+    fireEvent.click(screen.getByRole("button", { name: "Rectangle" }));
+    expect(p.onToolChange).toHaveBeenCalledWith("shape");
     fireEvent.click(screen.getByLabelText("Clear tool search"));
     expect(screen.getByRole("button", { name: "Edit text" })).toBeVisible();
     fireEvent.change(screen.getByLabelText("Search tools"), { target: { value: "missing-tool-xyz" } });
     expect(screen.getByText("No matching tools")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Show all tools" }));
-    fireEvent.click(screen.getByLabelText("Find text from sidebar"));
-    expect(p.onFind).toHaveBeenCalledOnce();
     open("Annotate");
     expect(screen.getByRole("button", { name: "Marker" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Text field" })).toBeNull();
-    open("Forms");
-    expect(screen.getByRole("button", { name: "Text field" })).toBeVisible();
-    open("Sign");
-    expect(screen.getByRole("button", { name: "Signature" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Stamp" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Edit text" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Documents" }));
     expect(p.onHome).toHaveBeenCalledOnce();
   });
@@ -82,7 +76,7 @@ describe("workspace sidebar", () => {
     expect(screen.getByRole("button", { name: "Add page" })).toBeDisabled();
   });
 
-  it("restores history checkpoints, exports every format, and explains limitations", () => {
+  it("restores history checkpoints, exports the PDF, and explains limitations", () => {
     const p = props();
     const { rerender } = render(<WorkbenchSidebar {...p} />);
     open("History");
@@ -99,11 +93,8 @@ describe("workspace sidebar", () => {
     expect(p.onRestoreHistory).toHaveBeenCalledWith("before-text");
     open("Export");
     expect(screen.getByText(/2 pages/)).toBeVisible();
-    for (const name of [/Edited PDF/, /Plain text/, /CSV spreadsheet/, /Excel workbook/])
-      fireEvent.click(screen.getByRole("button", { name }));
-    expect(p.onExport).toHaveBeenCalledTimes(4);
-    for (const [index, format] of ["pdf", "txt", "csv", "xlsx"].entries())
-      expect(p.onExport).toHaveBeenNthCalledWith(index + 1, format);
+    fireEvent.click(screen.getByRole("button", { name: /Edited PDF/ }));
+    expect(p.onExport).toHaveBeenCalledOnce();
     rerender(<WorkbenchSidebar {...p} pageCount={1} />);
     expect(screen.getByText(/1 page ·/)).toBeVisible();
     open("Help");
@@ -141,11 +132,11 @@ describe("workspace sidebar", () => {
     await waitFor(() => expect(screen.getByLabelText("Search tools")).toHaveFocus());
     fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(screen.getByRole("button", { name: "All tools" })).toHaveFocus();
-    open("Forms");
+    open("Annotate");
     const claimedEscape = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
     claimedEscape.preventDefault();
     fireEvent(window, claimedEscape);
-    expect(screen.getByRole("heading", { name: "Forms" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Annotate" })).toBeVisible();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByLabelText("Search tools")).toBeNull();
   });

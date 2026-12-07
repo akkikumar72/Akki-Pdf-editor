@@ -423,20 +423,9 @@ export function strokeIntersectsPreparedEraser(
 }
 
 /**
- * Splits an ink center line wherever its rendered stroke meets the swept eraser
- * path. Boundary points are interpolated, so long sparse segments erase cleanly.
+ * Splits an ink center line wherever its rendered stroke meets a prepared swept
+ * eraser path. Boundary points are interpolated, so long sparse segments erase cleanly.
  */
-export function eraseStrokeByPath(
-  inkPoints: readonly StrokePoint[],
-  eraserPoints: readonly StrokePoint[],
-  options: StrokeEraserOptions,
-): StrokeEraseResult {
-  if (inkPoints.length === 0) return { didErase: false, fragments: [] };
-  if (eraserPoints.length === 0) return { didErase: false, fragments: [clonePoints(inkPoints)] };
-  return eraseStrokeByPreparedPath(inkPoints, prepareStrokeEraserPath(eraserPoints, options));
-}
-
-/** Splits one ink stroke using an already prepared eraser path. */
 export function eraseStrokeByPreparedPath(
   inkPoints: readonly StrokePoint[],
   eraser: PreparedStrokeEraserPath,

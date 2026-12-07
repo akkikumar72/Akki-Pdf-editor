@@ -86,11 +86,6 @@ export function ToolHub({
             <WorkbenchIcon name="arrow-up-right" />
           </span>
         </div>
-        <a className="studio-home__support" href="/pricing">
-          <WorkbenchIcon name="question" />
-          Support Akkivo
-          <WorkbenchIcon name="arrow-up-right" />
-        </a>
       </aside>
       <main className="studio-home__main" id="workspace">
         <div className="studio-home__breadcrumb">
@@ -102,7 +97,7 @@ export function ToolHub({
             <h1>{section === "workspace" ? "Your document desk." : "Pick up where you left off."}</h1>
             <p>
               {section === "workspace"
-                ? "Edit, sign, and organize PDFs in your browser."
+                ? "Edit, annotate, and organize PDFs in your browser."
                 : "Your PDFs and edits, saved locally in this browser."}
             </p>
           </div>
@@ -134,7 +129,7 @@ export function ToolHub({
                   with a <em>lighter touch.</em>
                 </h2>
                 <p>
-                  Edit a line, leave a note, add your signature.
+                  Edit a line, leave a note, add a stamp.
                   <br />
                   Your document stays yours, from first edit to export.
                 </p>
@@ -172,7 +167,7 @@ export function ToolHub({
                     Made yours.
                   </div>
                   <div className="studio-paper-scene__footer">
-                    <span>EDIT / SIGN / EXPORT</span>
+                    <span>EDIT / ANNOTATE / EXPORT</span>
                     <WorkbenchIcon name="check" />
                   </div>
                 </div>
@@ -201,10 +196,10 @@ export function ToolHub({
                 </span>
               </div>
               <div>
-                <WorkbenchIcon name="signature" />
+                <WorkbenchIcon name="check" />
                 <span>
-                  <strong>Sign & fill</strong>
-                  <small>Finish the formalities</small>
+                  <strong>Stamp & mark</strong>
+                  <small>Approve and check things off</small>
                 </span>
               </div>
               <div>
@@ -217,8 +212,8 @@ export function ToolHub({
               <div>
                 <WorkbenchIcon name="download-simple" />
                 <span>
-                  <strong>Export your way</strong>
-                  <small>PDF, text, CSV, or Excel</small>
+                  <strong>Export your PDF</strong>
+                  <small>A new copy with every edit applied</small>
                 </span>
               </div>
             </div>
@@ -342,10 +337,6 @@ export function ToolHub({
             </p>
             <LegalNotice />
           </details>
-          <a href="/pricing">
-            Support this project
-            <WorkbenchIcon name="arrow-up-right" />
-          </a>
         </footer>
       </main>
     </div>
