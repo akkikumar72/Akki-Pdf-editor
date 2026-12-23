@@ -72,7 +72,6 @@ function makeProps(overrides: Partial<Props> = {}): Props {
     operations: [],
     pageIndex: 0,
     pageSize: PAGE,
-    rotation: 0,
     scale: 1,
     selectedIds: [],
     stageRef,

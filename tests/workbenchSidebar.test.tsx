@@ -19,7 +19,6 @@ function props(overrides: Partial<React.ComponentProps<typeof WorkbenchSidebar>>
     onInsertPage: vi.fn(),
     onDeletePage: vi.fn(),
     onRotatePage: vi.fn(),
-    onRotateView: vi.fn(),
     onFit: vi.fn(),
     onZoomIn: vi.fn(),
     onZoomOut: vi.fn(),
@@ -111,11 +110,11 @@ describe("workspace sidebar", () => {
       "Zoom out from sidebar",
       "Zoom in from sidebar",
       "Fit page from sidebar",
-      "Rotate view from sidebar",
     ])
       fireEvent.click(screen.getByRole("button", { name }));
-    for (const handler of [p.onProperties, p.onDuplicate, p.onRemove, p.onZoomOut, p.onZoomIn, p.onFit, p.onRotateView])
+    for (const handler of [p.onProperties, p.onDuplicate, p.onRemove, p.onZoomOut, p.onZoomIn, p.onFit])
       expect(handler).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "Rotate view from sidebar" })).toBeNull();
   });
 
   it("collapses on mobile, opens tool search with either modifier, and returns keyboard focus", async () => {

@@ -113,13 +113,35 @@ describe("session-count-parity 2925759", () => {
           bytes: new Uint8Array([37, 80, 68, 70]),
           pageIndex: 0,
           scale: 1,
-          rotation: 0,
           editState: { operations: stored, past: [], future: [] },
           operations: stored,
         });
         const [summary] = await listSessions();
         const restored = await getSession("s");
         expect(summary.operationCount).toBe(restored!.editState!.operations.length);
+      }),
+      { numRuns: 25 },
+    );
+  });
+
+  it("legacy sessions that still carry a view rotation restore without error", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.oneof(fc.constantFrom(0, 90, 180, 270), fc.integer({ min: -720, max: 720 })), operations(4), async (rotation, stored) => {
+        await clearSessions();
+        await saveSession({
+          id: "legacy-rot",
+          name: "doc.pdf",
+          updatedAt: 2,
+          bytes: new Uint8Array([37, 80, 68, 70]),
+          pageIndex: 0,
+          scale: 1,
+          editState: { operations: stored, past: [], future: [] },
+          operations: stored,
+          ...({ rotation } as Record<string, unknown>),
+        });
+        const restored = await getSession("legacy-rot");
+        expect(restored?.name).toBe("doc.pdf");
+        expect(restored?.editState?.operations).toHaveLength(stored.length);
       }),
       { numRuns: 25 },
     );

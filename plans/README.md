@@ -17,7 +17,7 @@ same way on `akash/speed-prune-invariants`; their rows stay below.
 | 026  | Inspector font helper follows live preview | P2 | S | 025 | DONE (advisor/font-followups) |
 | 027  | FontFamilySelect unit tests + shared react-select stub | P2 | S | FontFamilySelect WIP | DONE (merged into advisor/font-followups) |
 | 021  | Distributive `EditOperationPatch` type (remove ~33 casts) | P2 | M | prefer after 025–027 | DONE (advisor/font-followups) |
-| 015  | Fix "Rotate view" overlay coordinate desync | P1 | L | — | TODO (reconciled 2026-07-18 at `41f0dd9`: finding verified present, no drift) |
+| 015  | Fix "Rotate view" overlay coordinate desync | P1 | L | — | DONE (fix/active-bugs: Option A — removed view-only rotation; permanent Rotate page kept) |
 | 019  | Page insert/delete/rotate O(page) re-extraction | P1 | M | 022 first or together | DONE (akash/speed-prune-invariants: insert/delete/rotate derive the next text from the current extraction, so they extract no pages; crop still re-extracts) |
 | 016  | Embed a Unicode fallback font for unencodable text | P2 | L | — | TODO (reconciled 2026-07-18: finding verified present, no drift) |
 | 020  | Bundle splitting + floating-page diet | P2 | M | — | PARTIAL (step 1 done on akash/speed-prune-invariants: landing JS 779 → 74 kB gzip; step 2, on-demand signature fonts, dropped with the signature tool) |

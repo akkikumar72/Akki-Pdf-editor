@@ -178,7 +178,6 @@ test("keeps every page and view control clickable at tablet width", async ({ pag
   await controls.getByRole("button", { name: "Delete current page" }).click();
   await controls.getByRole("button", { name: "Zoom out" }).click();
   await controls.getByRole("button", { name: "Zoom in" }).click();
-  await controls.getByRole("button", { name: "Rotate view" }).click();
   await controls.getByRole("button", { name: "Rotate page permanently" }).click();
 
   await expect(page.getByRole("region", { name: "PDF editor canvas" })).toBeVisible();

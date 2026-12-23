@@ -45,10 +45,6 @@ export function EditorRoute() {
       editor.setStatus("Cross inserted at page center");
       return;
     }
-    if (tool === "crop" && editor.rotation !== 0) {
-      editor.setRotation(0);
-      editor.setStatus("View reset to original orientation for accurate cropping.");
-    }
     editor.setActiveTool(tool);
   };
 
@@ -60,16 +56,13 @@ export function EditorRoute() {
     const horizontalPadding =
       Number(style.paddingLeft.replace("px", "")) + Number(style.paddingRight.replace("px", ""));
     const verticalPadding = Number(style.paddingTop.replace("px", "")) + Number(style.paddingBottom.replace("px", ""));
-    const rotated = editor.rotation % 180 !== 0;
-    const width = rotated ? size.height : size.width;
-    const height = rotated ? size.width : size.height;
     editor.setScale(
       Math.max(
         0.2,
         Math.min(
           2.4,
-          (viewport.clientWidth - horizontalPadding) / width,
-          (viewport.clientHeight - verticalPadding) / height,
+          (viewport.clientWidth - horizontalPadding) / size.width,
+          (viewport.clientHeight - verticalPadding) / size.height,
         ),
       ),
     );
@@ -170,10 +163,6 @@ export function EditorRoute() {
           onRemove={editor.removeSelected}
           onDeletePage={editor.deleteCurrentPage}
           onInsertPage={editor.insertPageAfter}
-          onRotate={() => {
-            editor.setActiveTool("select");
-            editor.setRotation((value) => (value + 90) % 360);
-          }}
           onRotatePage={editor.rotateCurrentPage}
           onRestoreHistory={editor.restoreHistoryEntry}
           onUndo={() => void undo()}
@@ -200,10 +189,6 @@ export function EditorRoute() {
           onInsertPage={editor.insertPageAfter}
           onDeletePage={editor.deleteCurrentPage}
           onRotatePage={editor.rotateCurrentPage}
-          onRotateView={() => {
-            editor.setActiveTool("select");
-            editor.setRotation((value) => (value + 90) % 360);
-          }}
           onFit={fitPage}
           onZoomIn={() => editor.setScale((value) => Math.min(2.4, value + 0.1))}
           onZoomOut={() => editor.setScale((value) => Math.max(0.2, value - 0.1))}
@@ -275,7 +260,6 @@ export function EditorRoute() {
         operations={editor.visibleOperations}
         pageIndex={editor.pageIndex}
         pageSize={editor.pageSizes[editor.pageIndex]}
-        rotation={editor.rotation}
         scale={editor.scale}
         selectedIds={editState.selectedIds}
         stageRef={editor.pageStageRef}

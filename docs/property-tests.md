@@ -66,6 +66,7 @@ Run against real pdf-lib documents and real WinAnsi standard fonts.
 | undo-survives-page-ops | 2fd4c03, c899419 | Undoing a document edit restores operations and selection; history stays ≤ 80 steps, ≤ 6 snapshots, ≤ 256 MB |
 | retired-table-region | e9a7d80 | Restored sessions never contain a retired type (table regions, form fields, signatures) and keep the rest in order |
 | session-count-parity | 2925759 | The recent list reports exactly the number of edits a restore brings back (fake IndexedDB) |
+| legacy-view-rotation | fix/active-bugs | Sessions saved with the retired view-rotation field still restore cleanly (Plan 015 Option A) |
 | patch-id-type | d40aa6d (runtime hole fixed on this branch) | An update can never re-key or re-type an operation |
 | sanitize-url | f1e7d6b | A sanitized URL is http(s) or a bare mailto, and sanitizing is idempotent |
 | url-credentials | 2fd4c03 | …with no username or password |

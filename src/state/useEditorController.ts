@@ -43,7 +43,6 @@ export function useEditorController() {
   const [pageIndex, setPageIndex] = useState(0);
   const [scale, setScale] = useState(1.18);
   const [activeTool, setActiveTool] = useState<EditorTool>("select");
-  const [rotation, setRotation] = useState(0);
   const [status, setStatus] = useState("Drop a PDF to start. Files stay in this browser.");
   const [isBusy, setIsBusy] = useState(false);
   const [recentSessions, setRecentSessions] = useState<SessionSummary[]>([]);
@@ -154,7 +153,6 @@ export function useEditorController() {
       await loadPdfState(loaded, savedEditState, sizes);
       setPageIndex(Math.min(session.pageIndex ?? 0, Math.max(0, pageCount - 1)));
       setScale(session.scale ?? 1.18);
-      setRotation(session.rotation ?? 0);
       setStatus(statusMessage ?? `${session.name} restored from this browser`);
     },
     [loadPdfState],
@@ -221,7 +219,6 @@ export function useEditorController() {
         bytes: document.bytes,
         pageIndex,
         scale,
-        rotation,
         operations: editState.operations,
         editState: {
           operations: editState.operations,
@@ -238,7 +235,6 @@ export function useEditorController() {
       editState.past,
       pageIndex,
       refreshRecentSessions,
-      rotation,
       scale,
     ],
   );
@@ -255,7 +251,6 @@ export function useEditorController() {
     editState.operations,
     editState.past,
     pageIndex,
-    rotation,
     saveCurrentSession,
     scale,
   ]);
@@ -330,7 +325,6 @@ export function useEditorController() {
     setPageSizes([]);
     setImportedLinkAnnotationIds([]);
     setPageIndex(0);
-    setRotation(0);
     setActiveTool("select");
     dispatch({ type: "reset" });
     await refreshRecentSessions();
@@ -684,7 +678,6 @@ export function useEditorController() {
     pageIndex,
     scale,
     activeTool,
-    rotation,
     status,
     isBusy,
     recentSessions,
@@ -696,7 +689,6 @@ export function useEditorController() {
     setPageIndex,
     setScale,
     setActiveTool,
-    setRotation,
     setStatus,
     refreshRecentSessions,
     openFile,

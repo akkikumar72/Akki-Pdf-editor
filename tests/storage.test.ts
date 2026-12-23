@@ -20,7 +20,6 @@ function makeInput(overrides: Partial<SessionSaveInput> = {}): SessionSaveInput 
     bytes: new Uint8Array([1, 2, 3]),
     pageIndex: 0,
     scale: 1,
-    rotation: 0,
     editState: { operations: [], past: [], future: [] },
     operations: [],
     ...overrides,

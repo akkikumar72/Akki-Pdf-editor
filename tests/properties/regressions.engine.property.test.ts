@@ -137,7 +137,7 @@ describe("idb-self-heal 2925759", () => {
             live = true;
             await saveSession({
               id: `s${index}`, name: "doc.pdf", updatedAt: index, bytes: new Uint8Array([1]), pageIndex: 0, scale: 1,
-              rotation: 0, editState: { operations: [], past: [], future: [] }, operations: [],
+              editState: { operations: [], past: [], future: [] }, operations: [],
             });
           } else if (live) {
             const connection = connections[connections.length - 1];

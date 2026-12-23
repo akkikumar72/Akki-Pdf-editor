@@ -358,7 +358,6 @@ describe("restoreLatestSession", () => {
     expect(ok).toBe(true);
     expect(result.current.document?.name).toBe("saved.pdf");
     expect(result.current.scale).toBe(1.5);
-    expect(result.current.rotation).toBe(90);
   });
 
   it("uses session defaults when fields are absent", async () => {
@@ -375,7 +374,6 @@ describe("restoreLatestSession", () => {
       await result.current.restoreLatestSession();
     });
     expect(result.current.scale).toBe(1.18);
-    expect(result.current.rotation).toBe(0);
   });
 
   it("returns false when no session exists", async () => {

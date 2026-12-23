@@ -62,7 +62,6 @@ type PdfCanvasProps = {
   operations: EditOperation[];
   pageIndex: number;
   pageSize?: { width: number; height: number };
-  rotation: number;
   scale: number;
   selectedIds: string[];
   stageRef: MutableRefObject<HTMLDivElement | null>;
@@ -185,7 +184,6 @@ export function PdfCanvas({
   operations,
   pageIndex,
   pageSize,
-  rotation,
   scale,
   selectedIds,
   stageRef,
@@ -274,7 +272,7 @@ export function PdfCanvas({
     setCropResize(null);
     setEraserHover(null);
     setCalloutPointDrag(null);
-  }, [document.fingerprint, pageIndex, rotation, scale]);
+  }, [document.fingerprint, pageIndex, scale]);
 
   useEffect(() => {
     if (activeTool !== "select") setSelectedSourceTextKey(undefined);
@@ -1055,7 +1053,6 @@ export function PdfCanvas({
             <Page
               pageNumber={pageIndex + 1}
               scale={scale}
-              rotate={rotation}
               renderAnnotationLayer
               renderTextLayer
               onRenderSuccess={() => setIsPageRendered(true)}

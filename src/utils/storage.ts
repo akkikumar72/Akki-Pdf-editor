@@ -13,6 +13,7 @@ export type SavedSession = {
   bytes: Uint8Array;
   pageIndex?: number;
   scale?: number;
+  /** Legacy field from sessions saved before view-only rotation was removed. Ignored on restore. */
   rotation?: number;
   editState?: Pick<EditState, "operations" | "past" | "future">;
   operations?: EditOperation[];
@@ -33,7 +34,6 @@ export type SessionSaveInput = {
   bytes: Uint8Array;
   pageIndex?: number;
   scale?: number;
-  rotation?: number;
   editState: Pick<EditState, "operations" | "past" | "future">;
   operations: EditOperation[];
 };

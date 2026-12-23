@@ -1,5 +1,4 @@
 import {
-  FileDown,
   FilePlus2,
   FileText,
   FileX2,
@@ -34,7 +33,6 @@ type ToolRibbonProps = {
   onRedo: () => void;
   onRemove: () => void;
   onRestoreHistory: (id: string) => void;
-  onRotate: () => void;
   onRotatePage: () => void;
   onUndo: () => void;
   onZoomIn: () => void;
@@ -178,21 +176,12 @@ export function ToolRibbon(props: ToolRibbonProps) {
           </button>
           <button
             className="icon-button"
-            aria-label="Rotate view"
-            disabled={props.disabled}
-            title="Rotate view"
-            onClick={props.onRotate}
-          >
-            <RotateCw aria-hidden="true" />
-          </button>
-          <button
-            className="icon-button"
             aria-label="Rotate page permanently"
             disabled={props.disabled}
             title="Rotate page permanently"
             onClick={props.onRotatePage}
           >
-            <FileDown aria-hidden="true" />
+            <RotateCw aria-hidden="true" />
           </button>
         </div>
       </div>

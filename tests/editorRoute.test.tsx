@@ -26,7 +26,6 @@ type ToolRibbonStubProps = {
   onRemove: () => void;
   onDeletePage: () => void;
   onInsertPage: () => void;
-  onRotate: () => void;
   onRotatePage: () => void;
   onRestoreHistory: (id: string) => void;
   onExport: () => void;
@@ -104,7 +103,6 @@ vi.mock("../src/components/ToolRibbon", () => ({
       <button onClick={props.onRemove}>remove</button>
       <button onClick={props.onDeletePage}>delete-page</button>
       <button onClick={props.onInsertPage}>insert-page</button>
-      <button onClick={props.onRotate}>rotate</button>
       <button onClick={props.onRotatePage}>rotate-page</button>
       <button onClick={() => props.onRestoreHistory("h1")}>restore-history</button>
       <button onClick={props.onExport}>export</button>
@@ -178,7 +176,6 @@ function makeController(overrides: Partial<EditorController> = {}): EditorContro
     isBusy: false,
     restoreLatestSession: vi.fn(async () => true),
     activeTool: "select",
-    rotation: 0,
     scale: 1.18,
     pageIndex: 0,
     status: "Ready",
@@ -195,7 +192,6 @@ function makeController(overrides: Partial<EditorController> = {}): EditorContro
     removeSelected: vi.fn(),
     deleteCurrentPage: vi.fn(),
     insertPageAfter: vi.fn(),
-    setRotation: vi.fn(),
     rotateCurrentPage: vi.fn(),
     restoreHistoryEntry: vi.fn(),
     setActiveTool: vi.fn(),
@@ -388,26 +384,18 @@ describe("EditorRoute - with document", () => {
     expect(controller.setStatus).toHaveBeenCalledWith("Could not determine the page center for Cross.");
   });
 
-  it("resets a rotated view before arming Crop", () => {
-    const controller = makeController({ rotation: 90 });
+  it("arms Crop directly without a separate view-rotation reset", () => {
+    const controller = makeController();
     renderRoute(controller);
 
     clickSidebarTool("crop");
 
-    expect(controller.setRotation).toHaveBeenCalledWith(0);
     expect(controller.setActiveTool).toHaveBeenCalledWith("crop");
-    expect(controller.setStatus).toHaveBeenCalledWith("View reset to original orientation for accurate cropping.");
   });
 
-  it("applies the rotate, zoom-in and zoom-out updater functions", () => {
+  it("applies the zoom-in and zoom-out updater functions", () => {
     const controller = makeController();
     renderRoute(controller);
-
-    fireEvent.click(screen.getByText("rotate"));
-    expect(controller.setActiveTool).toHaveBeenCalledWith("select");
-    const rotateUpdater = (controller.setRotation as unknown as Mock).mock.calls[0][0] as (n: number) => number;
-    expect(rotateUpdater(300)).toBe(30); // (300 + 90) % 360
-    expect(rotateUpdater(0)).toBe(90);
 
     fireEvent.click(screen.getByText("zoom-in"));
     const zoomInUpdater = (controller.setScale as unknown as Mock).mock.calls[0][0] as (n: number) => number;
@@ -645,9 +633,6 @@ it("connects sidebar commands to document history, selection, and navigation", (
   renderRoute(controller);
   fireEvent.click(screen.getByRole("button", { name: "Open selected properties" }));
   expect(screen.getByTestId("inspector-cmp")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Rotate view from sidebar" }));
-  const rotate = (controller.setRotation as Mock).mock.calls[0][0];
-  expect(rotate(270)).toBe(0);
   fireEvent.click(screen.getByRole("button", { name: "Zoom in from sidebar" }));
   fireEvent.click(screen.getByRole("button", { name: "Zoom out from sidebar" }));
   const zoomIn = (controller.setScale as Mock).mock.calls[0][0];
@@ -664,17 +649,17 @@ it("connects sidebar commands to document history, selection, and navigation", (
   expect(controller.returnHome).toHaveBeenCalledOnce();
 });
 
-it.each([0, 90])("fits the rotated document to the available canvas at %i degrees", (rotation) => {
+it("fits the document to the available canvas", () => {
   const viewport = document.createElement("div");
   viewport.className = "document-scroll";
   viewport.style.padding = "32px";
   Object.defineProperties(viewport, { clientWidth: { value: 800 }, clientHeight: { value: 650 } });
   document.body.appendChild(viewport);
   try {
-    const controller = makeController({ rotation });
+    const controller = makeController();
     renderRoute(controller);
     fireEvent.click(screen.getByRole("button", { name: "Fit page from sidebar" }));
-    expect(controller.setScale).toHaveBeenCalledWith(rotation === 0 ? 586 / 792 : 736 / 792);
+    expect(controller.setScale).toHaveBeenCalledWith(586 / 792);
   } finally {
     viewport.remove();
   }
