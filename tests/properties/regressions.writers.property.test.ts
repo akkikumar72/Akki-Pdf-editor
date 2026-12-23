@@ -56,8 +56,10 @@ const cleanedChar = fc.constantFrom("\t", "\u0085", "\u2028", "\u2029", "\b", "\
 const withCleanedChars = fc
   .tuple(winAnsi, fc.array(fc.tuple(fc.nat(16), cleanedChar), { maxLength: 4 }))
   .map(([text, inserts]) => inserts.reduce((value, [at, char]) => value.slice(0, at) + char + value.slice(at), text));
-/** Text no WinAnsi font can encode. */
+/** Text no WinAnsi font can encode (used with WinAnsi-only recordingPage). */
 const unencodable = fc.tuple(winAnsi, fc.constantFrom("Привет", "中文", "🙂", "Ω≈")).map(([prefix, poison]) => prefix + poison);
+/** Text outside both WinAnsi and the bundled Latin/Greek/Cyrillic Noto Sans fallback. */
+const unencodableWithFallback = fc.tuple(winAnsi, fc.constantFrom("中文", "日本語", "🙂", "🚀")).map(([prefix, poison]) => prefix + poison);
 const clean = (text: string) => text.replace(/\t|\u0085|\u2028|\u2029/g, "    ").replace(/[\b\v]/g, "");
 
 const textOp = (overrides: Partial<TextOperation> = {}): TextOperation => ({
@@ -87,7 +89,7 @@ describe("per-op-isolation e9a7d80", () => {
     base.addPage([612, 792]);
     const bytes = new Uint8Array(await base.save());
     await fc.assert(
-      fc.asyncProperty(fc.array(fc.tuple(fc.boolean(), winAnsi, unencodable), { minLength: 1, maxLength: 5 }), async (specs) => {
+      fc.asyncProperty(fc.array(fc.tuple(fc.boolean(), winAnsi, unencodableWithFallback), { minLength: 1, maxLength: 5 }), async (specs) => {
         const operations: EditOperation[] = specs.map(([poison, good, bad], index) =>
           textOp({ id: `op${index}`, text: poison ? bad : good || "x" }),
         );
@@ -300,6 +302,35 @@ describe("multiline-export (plan 024: open at main, fixed on this branch)", () =
         });
       }),
       { numRuns: 80 },
+    );
+  });
+});
+
+describe("unicode-fallback-font (plan 016)", () => {
+  const unicodeAlphabet = [..."ŁódźčžšřěůąćęńśźżΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρστυφχψωАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя "];
+  const unicodeText = fc
+    .array(fc.constantFrom(...unicodeAlphabet), { minLength: 1, maxLength: 18 })
+    .map((chars) => chars.join(""))
+    .filter((value) => value.trim().length > 0);
+
+  it("any non-empty Latin-extended, Greek, or Cyrillic string exports cleanly via the Noto Sans fallback", async () => {
+    const basePdf = await PDFDocument.create();
+    basePdf.addPage([612, 792]);
+    const original = await basePdf.save();
+
+    await fc.assert(
+      fc.asyncProperty(unicodeText, async (text) => {
+        const skipped: string[] = [];
+        const saved = await pdfEngine.savePdf(
+          original,
+          [textOp({ text, rect: { x: 40, y: 700, width: 240, height: 28 } })],
+          { onOperationError: (op) => skipped.push(op.id) },
+        );
+        expect(skipped).toEqual([]);
+        const reloaded = await PDFDocument.load(saved);
+        expect(reloaded.getPageCount()).toBe(1);
+      }),
+      { numRuns: 20 },
     );
   });
 });

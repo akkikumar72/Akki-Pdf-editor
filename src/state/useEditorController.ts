@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { importedLinkOperation } from "../editor/linkTarget";
 import {
+  duplicatePageSizes,
   extractedContentAfterDelete,
+  extractedContentAfterDuplicate,
   extractedContentAfterInsert,
+  extractedContentAfterMove,
+  movePageIndex,
   remapOperationsForCroppedPages,
+  reorderPageSizes,
   shiftOperationsForDeletedPage,
+  shiftOperationsForDuplicatedPage,
   shiftOperationsForInsertedPage,
+  shiftOperationsForMovedPage,
 } from "../editor/pageOperations";
-import { duplicateOperation } from "../editor/selectionModel";
+import { cloneOperationForPaste, duplicateOperation, LAYER_LABELS, type LayerDirection } from "../editor/selectionModel";
 import { editReducer, getSelectedOperation, getSelectedOperations, initialEditState } from "./editModel";
 import type { DocumentSnapshot, EditState } from "./editModel";
 import type { ExtractedContent } from "../editor/pageOperations";
@@ -19,7 +26,7 @@ import type {
   PdfRect,
   TextItem,
 } from "../types/editor";
-import { validatePdfFile } from "../utils/fileValidation";
+import { ENCRYPTED_PDF_MESSAGE, isEncryptedPdfError, validatePdfFile } from "../utils/fileValidation";
 import {
   clearSessions,
   deleteSession,
@@ -43,13 +50,15 @@ export function useEditorController() {
   const [pageIndex, setPageIndex] = useState(0);
   const [scale, setScale] = useState(1.18);
   const [activeTool, setActiveTool] = useState<EditorTool>("select");
-  const [rotation, setRotation] = useState(0);
   const [status, setStatus] = useState("Drop a PDF to start. Files stay in this browser.");
   const [isBusy, setIsBusy] = useState(false);
   const [recentSessions, setRecentSessions] = useState<SessionSummary[]>([]);
   const [editState, dispatch] = useReducer(editReducer, initialEditState);
   const pageStageRef = useRef<HTMLDivElement>(null);
   const documentMutationPendingRef = useRef(false);
+  // Copied operations live only in memory and only for the open document:
+  // their coordinates belong to its pages.
+  const clipboardRef = useRef<{ operations: EditOperation[]; pasteCount: number }>({ operations: [], pasteCount: 0 });
   // Text extraction per document revision (its bytes object). Page edits derive
   // the next revision's content instead of re-reading every page with PDF.js,
   // and undo/redo restore a revision's content without extracting again.
@@ -115,6 +124,7 @@ export function useEditorController() {
       precomputedSizes?: Array<{ width: number; height: number }>,
     ) => {
       const { content } = await hydratePdfState(loaded, precomputedSizes);
+      clipboardRef.current = { operations: [], pasteCount: 0 };
       // Fresh opens seed the baseline with the document's own links (editable,
       // not undoable below the baseline). Restored sessions / page mutations
       // already carry them inside their saved operations.
@@ -154,35 +164,30 @@ export function useEditorController() {
       await loadPdfState(loaded, savedEditState, sizes);
       setPageIndex(Math.min(session.pageIndex ?? 0, Math.max(0, pageCount - 1)));
       setScale(session.scale ?? 1.18);
-      setRotation(session.rotation ?? 0);
       setStatus(statusMessage ?? `${session.name} restored from this browser`);
     },
     [loadPdfState],
   );
 
   const openFile = useCallback(
-    async (file: File, password?: string): Promise<boolean> => {
-      if (!password) {
-        const validation = await validatePdfFile(file);
-        if (!validation.ok) {
-          setStatus(validation.reason);
-          return false;
-        }
+    async (file: File): Promise<boolean> => {
+      const validation = await validatePdfFile(file);
+      if (!validation.ok) {
+        setStatus(validation.reason);
+        return false;
       }
       setIsBusy(true);
       setStatus(`Opening ${file.name}...`);
       try {
-        const loaded = await (await loadPdfEngine()).loadDocument(file, password);
+        const loaded = await (await loadPdfEngine()).loadDocument(file);
         await loadPdfState(loaded);
         setPageIndex(0);
         setStatus(`${loaded.name} opened · ${loaded.pageCount} pages · local session`);
         return true;
       } catch (error) {
-        if (error instanceof Error && /password/i.test(error.message)) {
-          const passwordValue = window.prompt("This PDF is password protected. Enter password:");
-          if (passwordValue) {
-            return openFile(file, passwordValue);
-          }
+        if (isEncryptedPdfError(error)) {
+          setStatus(ENCRYPTED_PDF_MESSAGE);
+          return false;
         }
         setStatus(error instanceof Error ? error.message : "Could not open PDF.");
         return false;
@@ -221,7 +226,6 @@ export function useEditorController() {
         bytes: document.bytes,
         pageIndex,
         scale,
-        rotation,
         operations: editState.operations,
         editState: {
           operations: editState.operations,
@@ -238,7 +242,6 @@ export function useEditorController() {
       editState.past,
       pageIndex,
       refreshRecentSessions,
-      rotation,
       scale,
     ],
   );
@@ -255,7 +258,6 @@ export function useEditorController() {
     editState.operations,
     editState.past,
     pageIndex,
-    rotation,
     saveCurrentSession,
     scale,
   ]);
@@ -330,9 +332,9 @@ export function useEditorController() {
     setPageSizes([]);
     setImportedLinkAnnotationIds([]);
     setPageIndex(0);
-    setRotation(0);
     setActiveTool("select");
     dispatch({ type: "reset" });
+    clipboardRef.current = { operations: [], pasteCount: 0 };
     await refreshRecentSessions();
     setStatus("Choose another PDF or resume a local session.");
   }, [refreshRecentSessions, saveCurrentSession]);
@@ -395,6 +397,40 @@ export function useEditorController() {
     }
     setStatus(selected.length === 1 ? "Duplicate added" : `${selected.length} duplicates added`);
   }, [editState]);
+
+  const copySelected = useCallback(() => {
+    const selected = getSelectedOperations(editState);
+    if (selected.length === 0) return false;
+    clipboardRef.current = { operations: selected, pasteCount: 0 };
+    setStatus(selected.length === 1 ? "Copied selection" : `Copied ${selected.length} objects`);
+    return true;
+  }, [editState]);
+
+  const pasteClipboard = useCallback(() => {
+    const clipboard = clipboardRef.current;
+    if (clipboard.operations.length === 0) return false;
+    // Each paste onto the copied page steps one offset further from the source.
+    if (clipboard.operations.some((operation) => operation.pageIndex === pageIndex)) clipboard.pasteCount += 1;
+    const pasted = clipboard.operations.map((operation) =>
+      cloneOperationForPaste(operation, pageIndex, clipboard.pasteCount),
+    );
+    dispatch({ type: "add-many", operations: pasted });
+    if (pasted.length > 1) dispatch({ type: "select", ids: pasted.map((operation) => operation.id) });
+    setStatus(pasted.length === 1 ? "Pasted selection" : `Pasted ${pasted.length} objects`);
+    return true;
+  }, [pageIndex]);
+
+  const selectAllOnPage = useCallback(() => {
+    if (visibleOperations.length === 0) return;
+    dispatch({ type: "select", ids: visibleOperations.map((operation) => operation.id) });
+    setStatus(visibleOperations.length === 1 ? "Selected 1 object" : `Selected ${visibleOperations.length} objects`);
+  }, [visibleOperations]);
+
+  const reorderSelected = useCallback((direction: LayerDirection) => {
+    if (editState.selectedIds.length === 0) return;
+    dispatch({ type: "reorder", ids: editState.selectedIds, direction });
+    setStatus(LAYER_LABELS[direction]);
+  }, [editState.selectedIds]);
 
   const updateDocumentBytes = useCallback(
     async (
@@ -507,6 +543,54 @@ export function useEditorController() {
         });
       } catch (error) {
         setStatus(error instanceof Error ? error.message : "Could not rotate page.");
+      }
+    });
+  }, [document, pageIndex, runDocumentMutation, updateDocumentBytes]);
+
+  const duplicatePage = useCallback(async (targetIndex: number = pageIndex) => {
+    if (!document) return;
+    await runDocumentMutation(async () => {
+      try {
+        const bytes = await (await loadPdfEngine()).duplicatePage(document.bytes, targetIndex);
+        // The copy carries the source page's content and boxes, so its text,
+        // links and size are the source's.
+        await updateDocumentBytes(
+          bytes,
+          targetIndex + 1,
+          "Page duplicated",
+          (operations) => shiftOperationsForDuplicatedPage(operations, targetIndex),
+          {
+            content: (content) => extractedContentAfterDuplicate(content, targetIndex),
+            sizes: (sizes) => duplicatePageSizes(sizes, targetIndex),
+          },
+        );
+      } catch (error) {
+        setStatus(error instanceof Error ? error.message : "Could not duplicate page.");
+      }
+    });
+  }, [document, pageIndex, runDocumentMutation, updateDocumentBytes]);
+
+  const movePage = useCallback(async (fromIndex: number, toIndex: number) => {
+    if (!document || fromIndex === toIndex) return;
+    const inRange = (index: number) => Number.isInteger(index) && index >= 0 && index < document.pageCount;
+    if (!inRange(fromIndex) || !inRange(toIndex)) return;
+    await runDocumentMutation(async () => {
+      try {
+        const bytes = await (await loadPdfEngine()).movePage(document.bytes, fromIndex, toIndex);
+        // The page being viewed stays in view: it follows a move of itself,
+        // and keeps its place when another page moves past it.
+        await updateDocumentBytes(
+          bytes,
+          movePageIndex(pageIndex, fromIndex, toIndex),
+          "Page moved",
+          (operations) => shiftOperationsForMovedPage(operations, fromIndex, toIndex),
+          {
+            content: (content) => extractedContentAfterMove(content, fromIndex, toIndex),
+            sizes: (sizes) => reorderPageSizes(sizes, fromIndex, toIndex),
+          },
+        );
+      } catch (error) {
+        setStatus(error instanceof Error ? error.message : "Could not move page.");
       }
     });
   }, [document, pageIndex, runDocumentMutation, updateDocumentBytes]);
@@ -684,7 +768,6 @@ export function useEditorController() {
     pageIndex,
     scale,
     activeTool,
-    rotation,
     status,
     isBusy,
     recentSessions,
@@ -696,7 +779,6 @@ export function useEditorController() {
     setPageIndex,
     setScale,
     setActiveTool,
-    setRotation,
     setStatus,
     refreshRecentSessions,
     openFile,
@@ -715,11 +797,17 @@ export function useEditorController() {
     replaceOperations,
     translateOperations,
     duplicateSelected,
+    copySelected,
+    pasteClipboard,
+    selectAllOnPage,
+    reorderSelected,
     undo,
     redo,
     insertPageAfter,
     deleteCurrentPage,
     rotateCurrentPage,
+    duplicatePage,
+    movePage,
     cropPages,
     restoreHistoryEntry,
     runExport,

@@ -1,5 +1,21 @@
 export const MAX_PDF_BYTES = 100 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+export const ENCRYPTED_PDF_MESSAGE =
+  "Password-protected and encrypted PDFs are not supported yet. Remove encryption before opening.";
+
+/**
+ * Recognizes encryption failures from either PDF.js (`PasswordException`) or
+ * pdf-lib (`EncryptedPDFError`), including owner-encrypted PDFs that open in
+ * PDF.js without a prompt but fail when pdf-lib loads them for editing.
+ */
+export function isEncryptedPdfError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return (
+    error.name === "PasswordException" ||
+    error.name === "EncryptedPDFError" ||
+    /\b(password|encrypted)\b/i.test(error.message)
+  );
+}
 
 export type FileValidation = { ok: true } | { ok: false; reason: string };
 

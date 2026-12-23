@@ -349,7 +349,6 @@ function renderCanvas(overrides: Partial<CanvasProps> = {}) {
     operations: [],
     pageIndex: 0,
     pageSize: PAGE,
-    rotation: 0,
     scale: 1,
     selectedIds: [],
     stageRef: { current: null } as CanvasProps["stageRef"],
@@ -963,7 +962,7 @@ describe("ribbon-escape 2fd4c03", () => {
           <ToolRibbon
             canRedo canUndo disabled={false} documentName="doc.pdf" historyEntries={entries(count)} scale={1} selectedIds={[]}
             onExport={noop} onFit={noop} onDeletePage={noop} onHome={noop} onInsertPage={noop} onRedo={noop}
-            onRemove={noop} onRestoreHistory={noop} onRotate={noop} onRotatePage={noop} onUndo={noop} onZoomIn={noop} onZoomOut={noop}
+            onRemove={noop} onRestoreHistory={noop} onRotatePage={noop} onUndo={noop} onZoomIn={noop} onZoomOut={noop}
           />,
         );
         const page = within(view.container);
@@ -994,7 +993,7 @@ describe("escape-precedence 765b56d", () => {
           <WorkbenchSidebar
             activeTool="select" disabled={false} pageCount={2} scale={1} historyEntries={[]} canRedo={false} selectedCount={0}
             pages={<div>Pages</div>} onToolChange={noop} onHome={noop} onInsertPage={noop} onDeletePage={noop}
-            onRotatePage={noop} onRotateView={noop} onFit={noop} onZoomIn={noop} onZoomOut={noop} onUndo={noop} onRedo={noop}
+            onRotatePage={noop} onFit={noop} onZoomIn={noop} onZoomOut={noop} onUndo={noop} onRedo={noop}
             onRestoreHistory={noop} onExport={noop} onProperties={noop} onDuplicate={noop} onRemove={noop}
           />,
         );

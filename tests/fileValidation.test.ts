@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { MAX_IMAGE_BYTES, MAX_PDF_BYTES, validateImageFile, validatePdfFile } from "../src/utils/fileValidation";
+import {
+  isEncryptedPdfError,
+  MAX_IMAGE_BYTES,
+  MAX_PDF_BYTES,
+  validateImageFile,
+  validatePdfFile,
+} from "../src/utils/fileValidation";
 
 function fileFromBytes(bytes: number[], name: string, type: string) {
   return new File([new Uint8Array(bytes)], name, { type });
@@ -53,5 +59,26 @@ describe("validateImageFile", () => {
     const oversized = new File(["x"], "big.png", { type: "image/png" });
     Object.defineProperty(oversized, "size", { value: MAX_IMAGE_BYTES + 1 });
     expect((await validateImageFile(oversized)).ok).toBe(false);
+  });
+});
+
+describe("isEncryptedPdfError", () => {
+  it("recognizes PDF.js PasswordException, pdf-lib EncryptedPDFError, and encryption messages", () => {
+    const pwdErr = new Error("No password given");
+    pwdErr.name = "PasswordException";
+    expect(isEncryptedPdfError(pwdErr)).toBe(true);
+
+    const encErr = new Error("Input document to PDFDocument.load is encrypted");
+    encErr.name = "EncryptedPDFError";
+    expect(isEncryptedPdfError(encErr)).toBe(true);
+
+    expect(isEncryptedPdfError(new Error("Password required"))).toBe(true);
+    expect(isEncryptedPdfError(new Error("Document is encrypted"))).toBe(true);
+  });
+
+  it("ignores non-Error values and unrelated errors", () => {
+    expect(isEncryptedPdfError("encrypted")).toBe(false);
+    expect(isEncryptedPdfError(null)).toBe(false);
+    expect(isEncryptedPdfError(new Error("Invalid PDF structure"))).toBe(false);
   });
 });

@@ -302,4 +302,36 @@ describe("operationWriters", () => {
       opacity: 0.36,
     }));
   });
+
+  it("rethrows the primary encoding error when no fallback font lookup is configured", async () => {
+    const page = { drawText: vi.fn(), drawRectangle: vi.fn() } as unknown as PDFPage;
+    const primaryFont = {
+      widthOfTextAtSize: vi.fn(() => {
+        throw new Error("WinAnsi cannot encode");
+      }),
+    } as unknown as PDFFont;
+    const context: WriterContext = {
+      getFont: async () => primaryFont,
+    };
+
+    await expect(
+      writeText(
+        page,
+        {
+          id: "text-no-fallback",
+          type: "text",
+          pageIndex: 0,
+          rect: { x: 10, y: 20, width: 100, height: 20 },
+          text: "Привет",
+          fontFamily: "Helvetica",
+          fontSize: 12,
+          color: "#000000",
+          align: "left",
+          createdAt: 1,
+        },
+        1,
+        context,
+      ),
+    ).rejects.toThrow("WinAnsi cannot encode");
+  });
 });

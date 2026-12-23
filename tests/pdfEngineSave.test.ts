@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFString, decodePDFRawStream } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFString, decodePDFRawStream, degrees } from "pdf-lib";
 import { pdfEngine, PdfEngine } from "../src/engine/pdfEngine";
 import type { EditOperation, LinkOperation } from "../src/types/editor";
 
@@ -125,14 +125,14 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
     vi.restoreAllMocks();
   });
 
-  /** Cyrillic text that no WinAnsi-encoded standard font can draw. */
+  /** CJK text outside both WinAnsi standard fonts and the bundled Latin/Greek/Cyrillic Noto Sans fallback. */
   function unencodableTextOp(overrides: Partial<Extract<EditOperation, { type: "text" }>> = {}): EditOperation {
     return {
       id: "bad_text",
       type: "text",
       pageIndex: 0,
       rect: { x: 40, y: 700, width: 200, height: 24 },
-      text: "Привет мир",
+      text: "日本語テスト",
       fontFamily: "Helvetica",
       fontSize: 14,
       color: "#000000",
@@ -141,6 +141,94 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
       ...overrides,
     };
   }
+
+  it("embeds the bundled Noto Sans fallback lazily for Cyrillic, Greek, and Latin-extended text across writers", async () => {
+    const original = await blankPdfBytes();
+    const skipped: string[] = [];
+    const operations: EditOperation[] = [
+      {
+        id: "cyrillic_text",
+        type: "text",
+        pageIndex: 0,
+        rect: { x: 40, y: 720, width: 220, height: 24 },
+        text: "Hello\nПривет мир · Αθήνα · Łódź",
+        fontFamily: "Helvetica",
+        fontSize: 14,
+        color: "#000000",
+        align: "left",
+        createdAt: 1,
+      },
+      {
+        id: "cyrillic_stamp",
+        type: "stamp",
+        pageIndex: 0,
+        rect: { x: 30, y: 650, width: 160, height: 52 },
+        label: "Привет",
+        subline: "Автор",
+        color: "#166534",
+        borderColor: "#166534",
+        createdAt: 2,
+      },
+      {
+        id: "cyrillic_note",
+        type: "annotation",
+        kind: "note",
+        pageIndex: 0,
+        rect: { x: 220, y: 650, width: 160, height: 40 },
+        color: "#b45309",
+        text: "заметка",
+        createdAt: 3,
+      },
+      {
+        id: "greek_callout",
+        type: "annotation",
+        kind: "callout",
+        pageIndex: 0,
+        rect: { x: 220, y: 580, width: 160, height: 40 },
+        color: "#1d4ed8",
+        text: "Αθήνα",
+        createdAt: 4,
+      },
+      {
+        id: "latin_ext_redaction",
+        type: "redaction",
+        mode: "area",
+        pageIndex: 0,
+        rect: { x: 40, y: 580, width: 140, height: 28 },
+        fillColor: "#111111",
+        overlayText: "POUFNE ŁÓDŹ",
+        createdAt: 5,
+      },
+    ];
+    const out = await pdfEngine.savePdf(original, operations, {
+      onOperationError: (operation) => skipped.push(operation.id),
+    });
+    expect(skipped).toEqual([]);
+    const reloaded = await PDFDocument.load(out);
+    expect(reloaded.getPageCount()).toBe(1);
+    const rawPdf = Buffer.from(out).toString("latin1");
+    expect(rawPdf).toContain("NotoSans-Regular");
+  });
+
+  it("does not embed the Noto Sans fallback when all operations are WinAnsi-encodable", async () => {
+    const original = await blankPdfBytes();
+    const out = await pdfEngine.savePdf(original, [
+      {
+        id: "ascii_text",
+        type: "text",
+        pageIndex: 0,
+        rect: { x: 40, y: 700, width: 200, height: 24 },
+        text: "Standard WinAnsi €100",
+        fontFamily: "Helvetica",
+        fontSize: 14,
+        color: "#000000",
+        align: "left",
+        createdAt: 1,
+      },
+    ]);
+    const rawPdf = Buffer.from(out).toString("latin1");
+    expect(rawPdf).not.toContain("NotoSans-Regular");
+  });
 
   it("skips an unencodable text op, reports it, and still writes the remaining operations", async () => {
     const original = await blankPdfBytes();
@@ -228,7 +316,7 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         type: "stamp",
         pageIndex: 0,
         rect: { x: 30, y: 700, width: 140, height: 46 },
-        label: "Привет",
+        label: "承認",
         color: "#166534",
         borderColor: "#166534",
         createdAt: 1,
@@ -239,7 +327,7 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         pageIndex: 0,
         rect: { x: 30, y: 640, width: 140, height: 58 },
         label: "OK",
-        subline: "Автор",
+        subline: "担当者",
         color: "#166534",
         borderColor: "#166534",
         createdAt: 2,
@@ -251,7 +339,7 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         pageIndex: 0,
         rect: { x: 220, y: 700, width: 160, height: 40 },
         color: "#b45309",
-        text: "заметка",
+        text: "メモ 🚀",
         createdAt: 3,
       },
     ];
@@ -1048,6 +1136,104 @@ describe("PdfEngine page operations (pdf-lib only)", () => {
 
     const one = await blankPdfBytes(1);
     await expect(engine.deletePage(one, 0)).rejects.toThrow(/only page/);
+  });
+
+  /** Pages of distinct sizes, each drawing a rectangle whose width identifies it. */
+  async function labelledPages(sizes: Array<[number, number]>) {
+    const pdf = await PDFDocument.create();
+    sizes.forEach((size, label) => {
+      pdf.addPage(size).drawRectangle({ x: 10, y: 10, width: 100 + label, height: 5 });
+    });
+    return new Uint8Array(await pdf.save({ useObjectStreams: false }));
+  }
+
+  async function describePages(bytes: Uint8Array) {
+    const pdf = await PDFDocument.load(bytes);
+    return pdf.getPages().map((page) => {
+      const label = /^(\d+) 0 l$/m.exec(decodePageContentText(pdf, page))?.[1];
+      return { width: page.getWidth(), height: page.getHeight(), label: Number(label) - 100 };
+    });
+  }
+
+  const SIZES: Array<[number, number]> = [[200, 300], [400, 500], [600, 700], [250, 350]];
+
+  it("moves a page forwards or backwards, carrying its size and content with it", async () => {
+    const original = await labelledPages(SIZES);
+    for (const [from, to, order] of [
+      [0, 2, [1, 2, 0, 3]],
+      [3, 0, [3, 0, 1, 2]],
+      [1, 3, [0, 2, 3, 1]],
+      [2, 1, [0, 2, 1, 3]],
+    ] as const) {
+      const pages = await describePages(await engine.movePage(original, from, to));
+      expect(pages).toEqual(order.map((label) => ({ width: SIZES[label][0], height: SIZES[label][1], label })));
+    }
+  });
+
+  it("returns an unchanged copy of the bytes when a page moves onto itself", async () => {
+    const original = await labelledPages(SIZES);
+    const out = await engine.movePage(original, 2, 2);
+    expect(out).toEqual(original);
+    expect(out).not.toBe(original);
+  });
+
+  it("rejects a move from or to a page that does not exist", async () => {
+    const original = await labelledPages(SIZES);
+    for (const [from, to] of [[-1, 0], [0, 4], [4, 0], [0, -1], [1.5, 0], [0, Number.NaN]]) {
+      await expect(engine.movePage(original, from, to)).rejects.toThrow(Error);
+    }
+  });
+
+  it("inserts a copy of a page, with its size, content and rotation, right after it", async () => {
+    const source = await PDFDocument.create();
+    SIZES.slice(0, 3).forEach((size, label) => {
+      source.addPage(size).drawRectangle({ x: 10, y: 10, width: 100 + label, height: 5 });
+    });
+    source.getPage(1).setRotation(degrees(90));
+    const original = new Uint8Array(await source.save({ useObjectStreams: false }));
+
+    const out = await engine.duplicatePage(original, 1);
+    expect(await describePages(out)).toEqual([0, 1, 1, 2].map((label) => ({ width: SIZES[label][0], height: SIZES[label][1], label })));
+    const reloaded = await PDFDocument.load(out);
+    expect(reloaded.getPages().map((page) => page.getRotation().angle)).toEqual([0, 90, 90, 0]);
+
+    const last = await describePages(await engine.duplicatePage(original, 2));
+    expect(last.map((page) => page.label)).toEqual([0, 1, 2, 2]);
+
+    // Real-world PDFs often omit /Annots entirely on pages with no annotations.
+    source.getPage(0).node.delete(PDFName.of("Annots"));
+    const withoutAnnots = new Uint8Array(await source.save({ useObjectStreams: false }));
+    const dupWithoutAnnots = await describePages(await engine.duplicatePage(withoutAnnots, 0));
+    expect(dupWithoutAnnots.map((page) => page.label)).toEqual([0, 0, 1, 2]);
+  });
+
+  it("leaves the source page's links off the duplicate but keeps its other annotations", async () => {
+    const source = await PDFDocument.create();
+    const page = source.addPage([200, 200]);
+    const link = source.context.register(source.context.obj({ Type: "Annot", Subtype: "Link", Rect: [0, 0, 10, 10] }));
+    const note = source.context.register(source.context.obj({ Type: "Annot", Subtype: "Text", Rect: [20, 20, 30, 30] }));
+    const nonDict = source.context.obj(42);
+    page.node.set(PDFName.of("Annots"), source.context.obj([link, note, nonDict]));
+    source.addPage([200, 200]);
+    const original = new Uint8Array(await source.save({ useObjectStreams: false }));
+
+    const reloaded = await PDFDocument.load(await engine.duplicatePage(original, 0));
+    const subtypes = (index: number) =>
+      (reloaded.getPage(index).node.Annots()?.asArray() ?? []).map((entry) => {
+        const looked = reloaded.context.lookup(entry);
+        return looked instanceof PDFDict ? String(looked.get(PDFName.of("Subtype"))) : "non-dict";
+      });
+    expect(reloaded.getPageCount()).toBe(3);
+    expect(subtypes(0)).toEqual(["/Link", "/Text", "non-dict"]);
+    expect(subtypes(1)).toEqual(["/Text", "non-dict"]);
+    expect(subtypes(2)).toEqual([]);
+  });
+
+  it("rejects duplicating a page that does not exist", async () => {
+    const original = await blankPdfBytes(2);
+    for (const index of [-1, 2, 0.5]) {
+      await expect(engine.duplicatePage(original, index)).rejects.toThrow(Error);
+    }
   });
 
   it("accumulates rotation modulo 360", async () => {

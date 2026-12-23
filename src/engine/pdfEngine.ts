@@ -10,6 +10,7 @@ import type {
 } from "../types/editor";
 import { collapseSupersededPaintRuns } from "../utils/textRunGrouping";
 import { sanitizeEmailToMailto, sanitizeTel, sanitizeUrl } from "../utils/url";
+import { fallbackFontCovers, fontkit, loadFallbackFontBytes } from "./fallbackFont";
 import { cleanPdfFontName, inferFontWeight, inferItalic, resolvePdfFont } from "./fontResolver";
 import {
   type WriterContext,
@@ -129,6 +130,12 @@ function assertValidNormalizedCrop(rect: NormalizedCropRect) {
   }
 }
 
+function assertPageIndex(index: number, pageCount: number) {
+  if (!Number.isInteger(index) || index < 0 || index >= pageCount) {
+    throw new Error("Page index is out of range.");
+  }
+}
+
 function translateCoordinateArray(array: PDFArray, dx: number, dy: number) {
   for (let index = 0; index + 1 < array.size(); index += 2) {
     const x = array.lookup(index);
@@ -217,12 +224,11 @@ export class PdfEngine {
     return pdfjs;
   }
 
-  async loadDocument(file: File, password?: string): Promise<LoadedPdf> {
+  async loadDocument(file: File): Promise<LoadedPdf> {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const pdfjs = await this.getPdfJs();
     const task = pdfjs.getDocument({
       data: bytes.slice(),
-      password,
       ...PDF_JS_OPTIONS,
     });
     const pdf = await task.promise;
@@ -263,6 +269,42 @@ export class PdfEngine {
     const pdf = await PDFDocument.load(originalBytes);
     if (pdf.getPageCount() <= 1) throw new Error("Cannot delete the only page.");
     pdf.removePage(index);
+    return new Uint8Array(await pdf.save(SAVE_OPTIONS));
+  }
+
+  /** Inserts a copy of page `index` (content, boxes, rotation, annotations) right after it. */
+  async duplicatePage(originalBytes: Uint8Array, index: number) {
+    const pdf = await PDFDocument.load(originalBytes);
+    assertPageIndex(index, pdf.getPageCount());
+    const [copy] = await pdf.copyPages(pdf, [index]);
+    // The editor mirrors the source page's /Link annotations as overlays and
+    // copies those onto the duplicate, where export writes them. The copied
+    // annotations get new object numbers that export cannot suppress, so they
+    // would otherwise survive as a second, uneditable copy of every link.
+    const annotations = copy.node.Annots();
+    if (annotations) {
+      const kept = annotations.asArray().filter((entry) => {
+        const annotation = pdf.context.lookup(entry);
+        return !(annotation instanceof PDFDict && annotation.get(PDFName.of("Subtype")) === PDFName.of("Link"));
+      });
+      copy.node.set(PDFName.of("Annots"), pdf.context.obj(kept));
+    }
+    pdf.insertPage(index + 1, copy);
+    return new Uint8Array(await pdf.save(SAVE_OPTIONS));
+  }
+
+  /** Moves page `fromIndex` so it ends up at `toIndex`; the pages between shift by one. */
+  async movePage(originalBytes: Uint8Array, fromIndex: number, toIndex: number) {
+    const pdf = await PDFDocument.load(originalBytes);
+    const pageCount = pdf.getPageCount();
+    assertPageIndex(fromIndex, pageCount);
+    assertPageIndex(toIndex, pageCount);
+    if (fromIndex === toIndex) return originalBytes.slice();
+    // Removing a page only detaches its leaf from the page tree; the same
+    // PDFPage (content streams, boxes, resources) is reattached at its target.
+    const page = pdf.getPage(fromIndex);
+    pdf.removePage(fromIndex);
+    pdf.insertPage(toIndex, page);
     return new Uint8Array(await pdf.save(SAVE_OPTIONS));
   }
 
@@ -486,7 +528,18 @@ export class PdfEngine {
       return embeddedFonts.get(key)!;
     };
 
-    const ctx: WriterContext = { getFont };
+    let fontkitRegistered = false;
+    let fallbackFontPromise: Promise<PDFFont> | null = null;
+    const getFallbackFont = async (text: string): Promise<PDFFont | null> => {
+      if (!(await fallbackFontCovers(text))) return null;
+      if (!fontkitRegistered) {
+        pdf.registerFontkit(fontkit);
+        fontkitRegistered = true;
+      }
+      fallbackFontPromise ??= loadFallbackFontBytes().then((bytes) => pdf.embedFont(bytes, { subset: true }));
+      return fallbackFontPromise;
+    };
+    const ctx: WriterContext = { getFont, getFallbackFont };
 
     for (const operation of operations) {
       const page = pages[operation.pageIndex];

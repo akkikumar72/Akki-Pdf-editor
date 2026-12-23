@@ -825,7 +825,7 @@
   .app-shell--studio .document-scroll {
     padding: 18px;
   }
-  .app-shell--studio .status-bar > :not(.status-bar__message, .status-bar__legal) {
+  .app-shell--studio .status-bar > :not(.status-bar__message, .status-bar__page-nav, .status-bar__legal) {
     display: none;
   }
   .app-shell--studio .status-bar__message {

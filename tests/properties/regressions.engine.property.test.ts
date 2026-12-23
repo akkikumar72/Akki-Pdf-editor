@@ -12,6 +12,7 @@ vi.mock("pdfjs-dist", () => ({
 }));
 
 import { PdfEngine } from "../../src/engine/pdfEngine";
+import { isEncryptedPdfError } from "../../src/utils/fileValidation";
 import { closeStorageConnection, saveSession } from "../../src/utils/storage";
 
 afterEach(() => {
@@ -58,15 +59,41 @@ describe("pdfjs-destroy f1e7d6b (batch H)", () => {
 
   it("a document opened to read its metadata is destroyed exactly once", async () => {
     await fc.assert(
-      fc.asyncProperty(fc.integer({ min: 1, max: 50 }), fc.option(fc.string({ maxLength: 8 }), { nil: undefined }), async (pages, password) => {
+      fc.asyncProperty(fc.integer({ min: 1, max: 50 }), async (pages) => {
         const destroy = vi.fn(async () => undefined);
         pdfjs.getDocument = () => ({ promise: Promise.resolve({ numPages: pages, fingerprints: ["fp"], destroy }) });
         const file = { name: "doc.pdf", arrayBuffer: async () => new Uint8Array([37, 80, 68, 70]).buffer } as unknown as File;
-        const loaded = await new PdfEngine().loadDocument(file, password);
+        const loaded = await new PdfEngine().loadDocument(file);
         expect(loaded.pageCount).toBe(pages);
         expect(destroy).toHaveBeenCalledTimes(1);
       }),
       { numRuns: 40 },
+    );
+  });
+});
+
+describe("encrypted-pdf-rejection", () => {
+  it("recognizes every PasswordException, EncryptedPDFError, or encryption message and ignores unrelated errors", () => {
+    fc.assert(
+      fc.property(
+        fc.string({ maxLength: 40 }),
+        fc.constantFrom("PasswordException", "EncryptedPDFError"),
+        (message, name) => {
+          const err = new Error(message);
+          err.name = name;
+          expect(isEncryptedPdfError(err)).toBe(true);
+        },
+      ),
+      { numRuns: 60 },
+    );
+    fc.assert(
+      fc.property(
+        fc.string({ maxLength: 40 }).filter((s) => !/\b(password|encrypted)\b/i.test(s)),
+        (message) => {
+          expect(isEncryptedPdfError(new Error(message))).toBe(false);
+        },
+      ),
+      { numRuns: 60 },
     );
   });
 });
@@ -137,7 +164,7 @@ describe("idb-self-heal 2925759", () => {
             live = true;
             await saveSession({
               id: `s${index}`, name: "doc.pdf", updatedAt: index, bytes: new Uint8Array([1]), pageIndex: 0, scale: 1,
-              rotation: 0, editState: { operations: [], past: [], future: [] }, operations: [],
+              editState: { operations: [], past: [], future: [] }, operations: [],
             });
           } else if (live) {
             const connection = connections[connections.length - 1];

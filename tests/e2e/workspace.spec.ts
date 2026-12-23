@@ -97,7 +97,6 @@ test("page organization, zoom, fit, history, help and PDF export work from the s
   await expect(page.locator(".thumbnail-button")).toHaveCount(2);
   await page.getByRole("button", { name: "Zoom out from sidebar" }).click();
   await page.getByRole("button", { name: "Zoom in from sidebar" }).click();
-  await page.getByRole("button", { name: "Rotate view from sidebar" }).click();
   await page.getByRole("button", { name: "Fit page from sidebar" }).click();
   await panel(page, "History");
   await expect(page.locator(".workspace-history li")).toHaveCount(3);

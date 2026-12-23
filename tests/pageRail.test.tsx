@@ -46,6 +46,53 @@ describe("PageRail", () => {
   });
 });
 
+describe("PageRail page actions", () => {
+  const renderRail = (props: Partial<Parameters<typeof PageRail>[0]> = {}) =>
+    render(
+      <PageRail activePage={0} pageCount={3} pdfBytes={new Uint8Array([1])} onSelect={vi.fn()} {...props} />,
+    );
+
+  it("moves a page up or down and duplicates it, with no move past either end", () => {
+    const onMovePage = vi.fn();
+    const onDuplicatePage = vi.fn();
+    const onSelect = vi.fn();
+    renderRail({ onMovePage, onDuplicatePage, onSelect });
+
+    expect(screen.getByRole("button", { name: "Move page 1 up" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move page 3 down" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move page 1 down" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Move page 3 up" })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Move page 2 up" }));
+    expect(onMovePage).toHaveBeenLastCalledWith(1, 0);
+    fireEvent.click(screen.getByRole("button", { name: "Move page 2 down" }));
+    expect(onMovePage).toHaveBeenLastCalledWith(1, 2);
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate page 3" }));
+    expect(onDuplicatePage).toHaveBeenCalledWith(2);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    expect(screen.getAllByTestId("pdf-page")).toHaveLength(3);
+  });
+
+  it("disables every page action while the document is busy", () => {
+    renderRail({ onMovePage: vi.fn(), onDuplicatePage: vi.fn(), disabled: true });
+    const actions = screen.getAllByRole("button", { name: /^(Move|Duplicate) page/ });
+    expect(actions).toHaveLength(9);
+    for (const action of actions) expect(action).toBeDisabled();
+  });
+
+  it("offers only the actions it has a handler for", () => {
+    const { unmount } = renderRail({ onDuplicatePage: vi.fn() });
+    expect(screen.getAllByRole("button", { name: /^Duplicate page/ })).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: /^Move page/ })).toBeNull();
+    unmount();
+
+    renderRail({ onMovePage: vi.fn() });
+    expect(screen.getAllByRole("button", { name: /^Move page/ })).toHaveLength(6);
+    expect(screen.queryByRole("button", { name: /^Duplicate page/ })).toBeNull();
+  });
+});
+
 describe("PageRail thumbnail rendering", () => {
   type Callback = (entries: Array<{ isIntersecting: boolean; target: Element }>, observer: unknown) => void;
   const observers: Array<{ callback: Callback; observed: Set<Element>; disconnected: boolean }> = [];

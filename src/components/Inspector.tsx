@@ -3,6 +3,10 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowUp,
+  ArrowUpToLine,
   Check,
   Circle,
   Copy,
@@ -22,6 +26,7 @@ import type {
   TextAlign,
   TextItem,
 } from "../types/editor";
+import { LAYER_LABELS, type LayerDirection } from "../editor/selectionModel";
 import { sanitizeEmailToMailto, sanitizeTel, sanitizeUrl } from "../utils/url";
 import { FontFamilySelect } from "./FontFamilySelect";
 
@@ -181,6 +186,13 @@ function CalloutControls({ operation, update }: { operation: AnnotationOperation
   );
 }
 
+const LAYER_BUTTONS: Array<[LayerDirection, typeof ArrowUp, string]> = [
+  ["forward", ArrowUp, "Cmd/Ctrl+]"],
+  ["backward", ArrowDown, "Cmd/Ctrl+["],
+  ["front", ArrowUpToLine, "Cmd/Ctrl+Shift+]"],
+  ["back", ArrowDownToLine, "Cmd/Ctrl+Shift+["],
+];
+
 type InspectorProps = {
   operation?: EditOperation;
   operationCount: number;
@@ -192,6 +204,7 @@ type InspectorProps = {
   onClose?: () => void;
   onExport: () => void;
   onRemoveSelected: () => void;
+  onReorderSelected?: (direction: LayerDirection) => void;
   onUpdate: (id: string, patch: EditOperationPatch) => void;
 };
 
@@ -205,6 +218,7 @@ function InspectorComponent({
   onClose,
   onExport,
   onRemoveSelected,
+  onReorderSelected,
   onUpdate,
 }: InspectorProps) {
   const update = (patch: EditOperationPatch) => {
@@ -520,6 +534,28 @@ function InspectorComponent({
 
         </div>
       )}
+
+      {selectedCount > 0 && onReorderSelected ? (
+        <section className="inspector-section">
+          <div className="panel-heading panel-heading--small">
+            <span>Layer order</span>
+          </div>
+          <div className="layer-actions" role="group" aria-label="Layer order">
+            {LAYER_BUTTONS.map(([direction, Icon, shortcut]) => (
+              <button
+                key={direction}
+                type="button"
+                className="icon-button"
+                aria-label={LAYER_LABELS[direction]}
+                title={`${LAYER_LABELS[direction]} (${shortcut})`}
+                onClick={() => onReorderSelected(direction)}
+              >
+                <Icon aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <section className="inspector-section">
         <div className="panel-heading panel-heading--small">

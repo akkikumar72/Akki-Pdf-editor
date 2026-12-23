@@ -27,6 +27,10 @@ export default tseslint.config(
       "pdfSameples",
       // Gitignored scratch space for browser-verification harness scripts and screenshots.
       "artifacts",
+      // Third-party agent skill folders installed via skills.sh.
+      ".agents",
+      ".claude",
+      ".cursor",
       "**/*.tsbuildinfo",
     ],
   },

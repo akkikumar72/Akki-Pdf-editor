@@ -6,7 +6,7 @@ import type { SavedSession } from "../src/utils/storage";
 
 import { pdfEngine } from "../src/engine/pdfEngine";
 import { exportPipeline } from "../src/engine/exportPipeline";
-import { validatePdfFile } from "../src/utils/fileValidation";
+import { ENCRYPTED_PDF_MESSAGE, validatePdfFile } from "../src/utils/fileValidation";
 import {
   clearSessions,
   deleteSession,
@@ -25,6 +25,8 @@ vi.mock("../src/engine/pdfEngine", () => ({
     insertBlankPage: vi.fn(),
     deletePage: vi.fn(),
     rotatePage: vi.fn(),
+    duplicatePage: vi.fn(),
+    movePage: vi.fn(),
     cropPages: vi.fn(),
     savePdf: vi.fn(),
   },
@@ -43,7 +45,8 @@ vi.mock("../src/utils/storage", () => ({
   clearSessions: vi.fn(),
 }));
 
-vi.mock("../src/utils/fileValidation", () => ({
+vi.mock("../src/utils/fileValidation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/utils/fileValidation")>()),
   validatePdfFile: vi.fn(),
 }));
 
@@ -109,6 +112,8 @@ beforeEach(() => {
   mockedEngine.insertBlankPage.mockResolvedValue(new Uint8Array([9]));
   mockedEngine.deletePage.mockResolvedValue(new Uint8Array([9]));
   mockedEngine.rotatePage.mockResolvedValue(new Uint8Array([9]));
+  mockedEngine.duplicatePage.mockResolvedValue(new Uint8Array([9]));
+  mockedEngine.movePage.mockResolvedValue(new Uint8Array([9]));
   mockedEngine.cropPages.mockResolvedValue({
     bytes: new Uint8Array([9]),
     cropBounds: [{ pageIndex: 0, rect: { x: 61.2, y: 79.2, width: 306, height: 396 } }],
@@ -157,11 +162,11 @@ describe("openFile", () => {
     expect(mockedEngine.loadDocument).not.toHaveBeenCalled();
   });
 
-  it("retries with a password when prompted and the PDF is encrypted", async () => {
-    mockedEngine.loadDocument
-      .mockRejectedValueOnce(new Error("Incorrect password"))
-      .mockResolvedValueOnce(makeLoaded());
-    const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("secret");
+  it("fails cleanly without prompting when PDF.js rejects a password-protected PDF", async () => {
+    const pwdErr = new Error("No password given");
+    pwdErr.name = "PasswordException";
+    mockedEngine.loadDocument.mockRejectedValue(pwdErr);
+    const promptSpy = vi.spyOn(window, "prompt");
 
     const { result } = renderHook(() => useEditorController());
     let ok: boolean | undefined;
@@ -169,23 +174,28 @@ describe("openFile", () => {
       ok = await result.current.openFile(makeFile());
     });
 
-    expect(promptSpy).toHaveBeenCalled();
-    // second call uses the entered password (skips validation branch)
-    expect(mockedEngine.loadDocument).toHaveBeenLastCalledWith(expect.any(File), "secret");
-    expect(ok).toBe(true);
+    expect(promptSpy).not.toHaveBeenCalled();
+    expect(mockedEngine.loadDocument).toHaveBeenCalledTimes(1);
+    expect(ok).toBe(false);
+    expect(result.current.status).toBe(ENCRYPTED_PDF_MESSAGE);
   });
 
-  it("does not retry when no password is entered", async () => {
-    mockedEngine.loadDocument.mockRejectedValue(new Error("password required"));
-    vi.spyOn(window, "prompt").mockReturnValue(null);
+  it("fails cleanly when pdf-lib rejects an owner-encrypted PDF during page-size loading", async () => {
+    mockedEngine.loadDocument.mockResolvedValue(makeLoaded());
+    const encErr = new Error("Input document to PDFDocument.load is encrypted");
+    encErr.name = "EncryptedPDFError";
+    mockedEngine.getPageSizes.mockRejectedValue(encErr);
+    const promptSpy = vi.spyOn(window, "prompt");
 
     const { result } = renderHook(() => useEditorController());
     let ok: boolean | undefined;
     await act(async () => {
       ok = await result.current.openFile(makeFile());
     });
+
+    expect(promptSpy).not.toHaveBeenCalled();
     expect(ok).toBe(false);
-    expect(result.current.status).toBe("password required");
+    expect(result.current.status).toBe(ENCRYPTED_PDF_MESSAGE);
   });
 
   it("reports a non-password error", async () => {
@@ -358,7 +368,6 @@ describe("restoreLatestSession", () => {
     expect(ok).toBe(true);
     expect(result.current.document?.name).toBe("saved.pdf");
     expect(result.current.scale).toBe(1.5);
-    expect(result.current.rotation).toBe(90);
   });
 
   it("uses session defaults when fields are absent", async () => {
@@ -375,7 +384,6 @@ describe("restoreLatestSession", () => {
       await result.current.restoreLatestSession();
     });
     expect(result.current.scale).toBe(1.18);
-    expect(result.current.rotation).toBe(0);
   });
 
   it("returns false when no session exists", async () => {
@@ -802,6 +810,236 @@ describe("operation actions", () => {
       result.current.restoreHistoryEntry(checkpoint.id);
     });
     expect(result.current.status).toContain("checkpoint");
+  });
+});
+
+describe("clipboard, select all and layer order", () => {
+  async function withOps(ops: TextOperation[], pageCount = 1) {
+    mockedEngine.loadDocument.mockResolvedValue(makeLoaded({ pageCount }));
+    mockedEngine.getPageSizes.mockResolvedValue(Array.from({ length: pageCount }, () => sizes[0]));
+    const hook = renderHook(() => useEditorController());
+    await openDocument(hook.result);
+    await act(async () => {
+      hook.result.current.addOperations(ops);
+    });
+    return hook.result;
+  }
+
+  it("copySelected reports nothing to copy without a selection", async () => {
+    const result = await withOps([textOp()]);
+    await act(async () => {
+      result.current.dispatch({ type: "select", ids: [] });
+    });
+    const statusBefore = result.current.status;
+    let copied: boolean | undefined;
+    act(() => {
+      copied = result.current.copySelected();
+    });
+    expect(copied).toBe(false);
+    expect(result.current.status).toBe(statusBefore);
+    let pasted: boolean | undefined;
+    act(() => {
+      pasted = result.current.pasteClipboard();
+    });
+    expect(pasted).toBe(false);
+    expect(result.current.editState.operations).toHaveLength(1);
+  });
+
+  it("copySelected copies one or many selected objects and says so", async () => {
+    const result = await withOps([textOp(), textOp({ id: "text_2" })]);
+    let copied: boolean | undefined;
+    act(() => {
+      result.current.dispatch({ type: "select", ids: ["text_1"] });
+    });
+    act(() => {
+      copied = result.current.copySelected();
+    });
+    expect(copied).toBe(true);
+    expect(result.current.status).toBe("Copied selection");
+
+    act(() => {
+      result.current.dispatch({ type: "select", ids: ["text_1", "text_2"] });
+    });
+    act(() => {
+      copied = result.current.copySelected();
+    });
+    expect(copied).toBe(true);
+    expect(result.current.status).toBe("Copied 2 objects");
+    expect(result.current.editState.operations).toHaveLength(2);
+  });
+
+  it("pasteClipboard on the copied page fans each paste one step further out", async () => {
+    const result = await withOps([textOp({ rect: { x: 100, y: 200, width: 10, height: 10 } })]);
+    act(() => {
+      result.current.copySelected();
+    });
+    let pasted: boolean | undefined;
+    act(() => {
+      pasted = result.current.pasteClipboard();
+    });
+    expect(pasted).toBe(true);
+    expect(result.current.status).toBe("Pasted selection");
+    act(() => {
+      result.current.pasteClipboard();
+    });
+    const [source, first, second] = result.current.editState.operations;
+    expect(source.rect).toMatchObject({ x: 100, y: 200 });
+    expect(first.rect).toMatchObject({ x: 112, y: 188 });
+    expect(second.rect).toMatchObject({ x: 124, y: 176 });
+    expect(new Set([source.id, first.id, second.id]).size).toBe(3);
+    expect(result.current.editState.selectedIds).toEqual([second.id]);
+    act(() => {
+      void result.current.undo();
+    });
+    expect(result.current.editState.operations).toHaveLength(2);
+  });
+
+  it("pasteClipboard onto another page keeps the exact position on that page", async () => {
+    const result = await withOps([textOp({ rect: { x: 100, y: 200, width: 10, height: 10 } })], 3);
+    act(() => {
+      result.current.copySelected();
+    });
+    act(() => {
+      result.current.setPageIndex(2);
+    });
+    act(() => {
+      result.current.pasteClipboard();
+    });
+    const pasted = result.current.editState.operations[1];
+    expect(result.current.pageIndex).toBe(2);
+    expect(pasted.pageIndex).toBe(2);
+    expect(pasted.rect).toEqual({ x: 100, y: 200, width: 10, height: 10 });
+    expect(result.current.visibleOperations.map((operation) => operation.id)).toEqual([pasted.id]);
+    expect(result.current.editState.selectedIds).toEqual([pasted.id]);
+  });
+
+  it("pasteClipboard keeps a whole pasted group selected", async () => {
+    const result = await withOps([
+      textOp({ rect: { x: 100, y: 200, width: 10, height: 10 } }),
+      textOp({ id: "text_2", rect: { x: 300, y: 400, width: 10, height: 10 } }),
+    ]);
+    act(() => {
+      result.current.dispatch({ type: "select", ids: ["text_1", "text_2"] });
+    });
+    act(() => {
+      result.current.copySelected();
+    });
+    act(() => {
+      result.current.pasteClipboard();
+    });
+    const pastedIds = result.current.editState.operations.slice(2).map((operation) => operation.id);
+    expect(pastedIds).toHaveLength(2);
+    expect(result.current.editState.selectedIds).toEqual(pastedIds);
+    expect(result.current.status).toBe("Pasted 2 objects");
+  });
+
+  it("pastes what was copied even after the source changes or is deleted", async () => {
+    const result = await withOps([textOp({ text: "original", rect: { x: 100, y: 200, width: 10, height: 10 } })]);
+    act(() => {
+      result.current.copySelected();
+    });
+    act(() => {
+      result.current.updateOperation("text_1", { text: "edited" });
+    });
+    act(() => {
+      result.current.removeOperation("text_1");
+    });
+    act(() => {
+      result.current.pasteClipboard();
+    });
+    expect(result.current.editState.operations).toHaveLength(1);
+    expect((result.current.editState.operations[0] as TextOperation).text).toBe("original");
+  });
+
+  it.each([
+    ["returnHome", async (current: ReturnType<typeof useEditorController>) => current.returnHome()],
+    ["openBlank", async (current: ReturnType<typeof useEditorController>) => void (await current.openBlank())],
+    ["openFile", async (current: ReturnType<typeof useEditorController>) => void (await current.openFile(makeFile("next.pdf")))],
+  ])("clears the clipboard on %s, since copied positions belong to the old document", async (_label, leave) => {
+    const result = await withOps([textOp()]);
+    act(() => {
+      result.current.copySelected();
+    });
+    await act(async () => {
+      await leave(result.current);
+    });
+    let pasted: boolean | undefined;
+    act(() => {
+      pasted = result.current.pasteClipboard();
+    });
+    expect(pasted).toBe(false);
+    expect(result.current.editState.operations).toHaveLength(0);
+  });
+
+  it("selectAllOnPage selects every object on the current page only", async () => {
+    const result = await withOps(
+      [textOp(), textOp({ id: "text_2", pageIndex: 1 }), textOp({ id: "text_3" })],
+      2,
+    );
+    act(() => {
+      result.current.dispatch({ type: "select", ids: [] });
+    });
+    act(() => {
+      result.current.selectAllOnPage();
+    });
+    expect(result.current.editState.selectedIds).toEqual(["text_1", "text_3"]);
+    expect(result.current.status).toBe("Selected 2 objects");
+
+    act(() => {
+      result.current.setPageIndex(1);
+    });
+    act(() => {
+      result.current.selectAllOnPage();
+    });
+    expect(result.current.editState.selectedIds).toEqual(["text_2"]);
+    expect(result.current.status).toBe("Selected 1 object");
+  });
+
+  it("selectAllOnPage leaves the selection and status alone on an empty page", async () => {
+    const result = await withOps([textOp()], 2);
+    act(() => {
+      result.current.setPageIndex(1);
+    });
+    const statusBefore = result.current.status;
+    act(() => {
+      result.current.selectAllOnPage();
+    });
+    expect(result.current.editState.selectedIds).toEqual(["text_1"]);
+    expect(result.current.status).toBe(statusBefore);
+  });
+
+  it("reorderSelected does nothing without a selection", async () => {
+    const result = await withOps([textOp(), textOp({ id: "text_2" })]);
+    act(() => {
+      result.current.dispatch({ type: "select", ids: [] });
+    });
+    const before = result.current.editState;
+    const statusBefore = result.current.status;
+    act(() => {
+      result.current.reorderSelected("front");
+    });
+    expect(result.current.editState).toBe(before);
+    expect(result.current.status).toBe(statusBefore);
+  });
+
+  it("reorderSelected moves the selection in paint order and reports the action", async () => {
+    const result = await withOps([textOp(), textOp({ id: "text_2" }), textOp({ id: "text_3" })]);
+    act(() => {
+      result.current.dispatch({ type: "select", ids: ["text_1"] });
+    });
+    const pastBefore = result.current.editState.past.length;
+    act(() => {
+      result.current.reorderSelected("front");
+    });
+    expect(result.current.editState.operations.map((operation) => operation.id)).toEqual(["text_2", "text_3", "text_1"]);
+    expect(result.current.editState.selectedIds).toEqual(["text_1"]);
+    expect(result.current.editState.past).toHaveLength(pastBefore + 1);
+    expect(result.current.status).toBe("Bring to front");
+    act(() => {
+      result.current.reorderSelected("backward");
+    });
+    expect(result.current.editState.operations.map((operation) => operation.id)).toEqual(["text_2", "text_1", "text_3"]);
+    expect(result.current.status).toBe("Send backward");
   });
 });
 
@@ -1368,6 +1606,128 @@ describe("page operations", () => {
       await result.current.rotateCurrentPage();
     });
     expect(result.current.status).toBe("Could not rotate page.");
+  });
+
+  it("duplicatePage no-ops without a document", async () => {
+    const { result } = renderHook(() => useEditorController());
+    await act(async () => {
+      await result.current.duplicatePage();
+    });
+    expect(mockedEngine.duplicatePage).not.toHaveBeenCalled();
+  });
+
+  it("duplicatePage duplicates a page, copies its overlays, derives sizes/text without re-extracting, and supports undo", async () => {
+    mockedEngine.loadDocument.mockResolvedValue(makeLoaded({ pageCount: 2 }));
+    mockedEngine.getPageSizes.mockResolvedValue([{ width: 612, height: 792 }, { width: 500, height: 700 }]);
+    const { result } = renderHook(() => useEditorController());
+    await openDocument(result);
+    act(() => {
+      result.current.addOperation(textOp({ id: "t0", pageIndex: 0 }));
+    });
+    mockedEngine.extractText.mockClear();
+    mockedEngine.getPageSizes.mockClear();
+    await act(async () => {
+      await result.current.duplicatePage();
+    });
+    expect(mockedEngine.duplicatePage).toHaveBeenCalledWith(expect.any(Uint8Array), 0);
+    expect(result.current.document?.pageCount).toBe(3);
+    expect(result.current.pageIndex).toBe(1);
+    expect(result.current.status).toBe("Page duplicated");
+    expect(result.current.editState.operations.map((op) => op.pageIndex)).toEqual([0, 1]);
+    expect(mockedEngine.extractText).not.toHaveBeenCalled();
+    expect(mockedEngine.getPageSizes).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await result.current.undo();
+    });
+    expect(result.current.document?.pageCount).toBe(2);
+    expect(result.current.pageIndex).toBe(0);
+    expect(result.current.editState.operations.map((op) => op.pageIndex)).toEqual([0]);
+  });
+
+  it("duplicatePage reports Error and non-Error failures", async () => {
+    const { result } = renderHook(() => useEditorController());
+    await openDocument(result);
+    mockedEngine.duplicatePage.mockRejectedValueOnce(new Error("duplicate failed"));
+    await act(async () => {
+      await result.current.duplicatePage(0);
+    });
+    expect(result.current.status).toBe("duplicate failed");
+
+    mockedEngine.duplicatePage.mockRejectedValueOnce("nope");
+    await act(async () => {
+      await result.current.duplicatePage(0);
+    });
+    expect(result.current.status).toBe("Could not duplicate page.");
+  });
+
+  it("movePage no-ops without a document, for same-index moves, and for out-of-range indexes", async () => {
+    const { result } = renderHook(() => useEditorController());
+    await act(async () => {
+      await result.current.movePage(0, 1);
+    });
+    expect(mockedEngine.movePage).not.toHaveBeenCalled();
+
+    await openDocument(result);
+    await act(async () => {
+      await result.current.movePage(0, 0);
+      await result.current.movePage(-1, 1);
+      await result.current.movePage(0, 5);
+      await result.current.movePage(0.5, 1);
+    });
+    expect(mockedEngine.movePage).not.toHaveBeenCalled();
+  });
+
+  it("movePage reorders pages, keeps the active page in view without re-extracting, and supports undo", async () => {
+    mockedEngine.loadDocument.mockResolvedValue(makeLoaded({ pageCount: 2 }));
+    mockedEngine.getPageSizes.mockResolvedValue([{ width: 612, height: 792 }, { width: 500, height: 700 }]);
+    const { result } = renderHook(() => useEditorController());
+    await openDocument(result);
+    act(() => {
+      result.current.addOperation(textOp({ id: "t0", pageIndex: 0 }));
+      result.current.addOperation(textOp({ id: "t1", pageIndex: 1 }));
+    });
+    mockedEngine.extractText.mockClear();
+    mockedEngine.getPageSizes.mockClear();
+    await act(async () => {
+      await result.current.movePage(0, 1);
+    });
+    expect(mockedEngine.movePage).toHaveBeenCalledWith(expect.any(Uint8Array), 0, 1);
+    expect(result.current.pageIndex).toBe(1);
+    expect(result.current.status).toBe("Page moved");
+    expect(result.current.editState.operations.map((op) => [op.id, op.pageIndex])).toEqual([
+      ["t0", 1],
+      ["t1", 0],
+    ]);
+    expect(mockedEngine.extractText).not.toHaveBeenCalled();
+    expect(mockedEngine.getPageSizes).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await result.current.undo();
+    });
+    expect(result.current.pageIndex).toBe(0);
+    expect(result.current.editState.operations.map((op) => [op.id, op.pageIndex])).toEqual([
+      ["t0", 0],
+      ["t1", 1],
+    ]);
+  });
+
+  it("movePage reports Error and non-Error failures", async () => {
+    mockedEngine.loadDocument.mockResolvedValue(makeLoaded({ pageCount: 2 }));
+    mockedEngine.getPageSizes.mockResolvedValue([{ width: 612, height: 792 }, { width: 500, height: 700 }]);
+    const { result } = renderHook(() => useEditorController());
+    await openDocument(result);
+    mockedEngine.movePage.mockRejectedValueOnce(new Error("move failed"));
+    await act(async () => {
+      await result.current.movePage(0, 1);
+    });
+    expect(result.current.status).toBe("move failed");
+
+    mockedEngine.movePage.mockRejectedValueOnce("nope");
+    await act(async () => {
+      await result.current.movePage(0, 1);
+    });
+    expect(result.current.status).toBe("Could not move page.");
   });
 
   it("updateDocumentBytes derives fingerprint from name when fingerprint is missing", async () => {

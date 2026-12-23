@@ -34,6 +34,7 @@ Run against real pdf-lib documents and real WinAnsi standard fonts.
 | link-export-sanitize | f1e7d6b, 412a49b | A URL link is written only when it survives `sanitizeUrl` |
 | line-direction | 765b56d | A line runs start → end; arrowheads open back from the end |
 | multiline-export | plan 024 (fixed on this branch) | Multi-line text exports every line, aligned on its own, one font size apart |
+| unicode-fallback-font | plan 016 (fix/active-bugs) | Any non-empty Latin-ext, Greek, or Cyrillic string exports cleanly via the Noto Sans fallback with zero skipped ops |
 
 ## Text geometry, selection and placement — `regressions.geometry.property.test.ts`
 
@@ -66,6 +67,7 @@ Run against real pdf-lib documents and real WinAnsi standard fonts.
 | undo-survives-page-ops | 2fd4c03, c899419 | Undoing a document edit restores operations and selection; history stays ≤ 80 steps, ≤ 6 snapshots, ≤ 256 MB |
 | retired-table-region | e9a7d80 | Restored sessions never contain a retired type (table regions, form fields, signatures) and keep the rest in order |
 | session-count-parity | 2925759 | The recent list reports exactly the number of edits a restore brings back (fake IndexedDB) |
+| legacy-view-rotation | fix/active-bugs | Sessions saved with the retired view-rotation field still restore cleanly (Plan 015 Option A) |
 | patch-id-type | d40aa6d (runtime hole fixed on this branch) | An update can never re-key or re-type an operation |
 | sanitize-url | f1e7d6b | A sanitized URL is http(s) or a bare mailto, and sanitizing is idempotent |
 | url-credentials | 2fd4c03 | …with no username or password |
@@ -124,6 +126,7 @@ Run by Playwright in Chromium, because jsdom has no layout.
 | pdfjs-destroy | f1e7d6b | Every PDF.js document opened for extraction or metadata is destroyed exactly once, whichever page call fails |
 | imported-link suppression | 412a49b | Export strips exactly the source links mirrored as operations and keeps every other one |
 | idb-self-heal | 2925759 | After any mix of forced closes and version changes every save lands, reopening only when needed |
+| encrypted-pdf-rejection | fix/active-bugs | Password-protected and encrypted PDF errors are recognized across PDF.js and pdf-lib without misclassifying unrelated errors |
 
 ## Bugs the properties found
 

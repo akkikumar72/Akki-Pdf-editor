@@ -6,6 +6,7 @@ import type {
   PdfRect,
   TextItem,
 } from "../types/editor";
+import { createId } from "../utils/ids";
 
 export type PageCropBounds = {
   pageIndex: number;
@@ -97,6 +98,57 @@ export function shiftOperationsForDeletedPage(operations: EditOperation[], delet
   return remapPageReferences(operations, afterDelete(deletedPageIndex));
 }
 
+/**
+ * Where page `pageIndex` ends up after moving page `fromIndex` to `toIndex`:
+ * the moved page lands on `toIndex` and the pages it passed shift one place
+ * towards where it came from. A bijection on the document's page indexes.
+ */
+export function movePageIndex(pageIndex: number, fromIndex: number, toIndex: number): number {
+  if (fromIndex === toIndex) return pageIndex;
+  if (pageIndex === fromIndex) return toIndex;
+  if (fromIndex < toIndex && pageIndex > fromIndex && pageIndex <= toIndex) return pageIndex - 1;
+  if (fromIndex > toIndex && pageIndex >= toIndex && pageIndex < fromIndex) return pageIndex + 1;
+  return pageIndex;
+}
+
+export function shiftOperationsForMovedPage(operations: EditOperation[], fromIndex: number, toIndex: number) {
+  if (fromIndex === toIndex) return operations;
+  return remapPageReferences(operations, (index) => movePageIndex(index, fromIndex, toIndex));
+}
+
+/**
+ * Overlays after duplicating page `sourcePageIndex`: every page reference past
+ * the source shifts up by one, and the source page's overlays are copied onto
+ * the duplicate with fresh ids, so editing one copy leaves the other alone.
+ */
+export function shiftOperationsForDuplicatedPage(operations: EditOperation[], sourcePageIndex: number): EditOperation[] {
+  const duplicateIndex = sourcePageIndex + 1;
+  const shifted = remapPageReferences(operations, afterInsert(duplicateIndex));
+  const createdAt = Date.now();
+  const copies = shifted
+    .filter((operation) => operation.pageIndex === sourcePageIndex)
+    .map((operation): EditOperation => ({
+      ...operation,
+      id: createId(operation.type),
+      pageIndex: duplicateIndex,
+      createdAt,
+    }));
+  return [...shifted, ...copies];
+}
+
+export function reorderPageSizes<T>(sizes: T[], fromIndex: number, toIndex: number): T[] {
+  const reordered = sizes.slice();
+  if (fromIndex === toIndex) return reordered;
+  const [moved] = reordered.splice(fromIndex, 1);
+  reordered.splice(toIndex, 0, moved);
+  return reordered;
+}
+
+export function duplicatePageSizes<T>(sizes: T[], sourcePageIndex: number): T[] {
+  if (sourcePageIndex < 0 || sourcePageIndex >= sizes.length) return sizes.slice();
+  return [...sizes.slice(0, sourcePageIndex + 1), sizes[sourcePageIndex], ...sizes.slice(sourcePageIndex + 1)];
+}
+
 export type ExtractedContent = { items: TextItem[]; links: ImportedLinkAnnotation[] };
 
 function remapExtractedPages(content: ExtractedContent, remap: (pageIndex: number) => number | null): ExtractedContent {
@@ -121,6 +173,26 @@ export function extractedContentAfterInsert(content: ExtractedContent, insertedP
 /** Extraction of the document after deleting a page: its text and links go, the rest shift down. */
 export function extractedContentAfterDelete(content: ExtractedContent, deletedPageIndex: number) {
   return remapExtractedPages(content, afterDelete(deletedPageIndex));
+}
+
+/** Extraction after moving a page: the same text and links, renumbered with the pages. */
+export function extractedContentAfterMove(content: ExtractedContent, fromIndex: number, toIndex: number) {
+  if (fromIndex === toIndex) return content;
+  return remapExtractedPages(content, (index) => movePageIndex(index, fromIndex, toIndex));
+}
+
+/**
+ * Extraction after duplicating a page: the duplicate carries the source page's
+ * text and links, and the pages after it shift up by one.
+ */
+export function extractedContentAfterDuplicate(content: ExtractedContent, sourcePageIndex: number): ExtractedContent {
+  const shifted = remapExtractedPages(content, afterInsert(sourcePageIndex + 1));
+  const copy = <T extends { pageIndex: number }>(entries: T[]) =>
+    entries.filter((entry) => entry.pageIndex === sourcePageIndex).map((entry) => ({ ...entry, pageIndex: sourcePageIndex + 1 }));
+  return {
+    items: [...shifted.items, ...copy(shifted.items)],
+    links: [...shifted.links, ...copy(shifted.links)],
+  };
 }
 
 /**

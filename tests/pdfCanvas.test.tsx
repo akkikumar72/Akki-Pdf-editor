@@ -72,7 +72,6 @@ function makeProps(overrides: Partial<Props> = {}): Props {
     operations: [],
     pageIndex: 0,
     pageSize: PAGE,
-    rotation: 0,
     scale: 1,
     selectedIds: [],
     stageRef,
@@ -2542,6 +2541,58 @@ describe("PdfCanvas - keyboard delete", () => {
   });
 });
 
+describe("PdfCanvas - Ctrl/Cmd+wheel zoom", () => {
+  function wheel(target: Element, init: WheelEventInit) {
+    return fireEvent(target, new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init }));
+  }
+
+  it.each([
+    ["Ctrl+wheel up zooms in", { ctrlKey: true, deltaY: -40 }, 1.1],
+    ["Cmd+wheel down zooms out", { metaKey: true, deltaY: 40 }, 0.9],
+  ])("%s", (_label, init, expected) => {
+    const onScaleChange = vi.fn();
+    const { container } = renderCanvas({ onScaleChange });
+    const scroll = container.querySelector(".document-scroll") as HTMLDivElement;
+    expect(wheel(scroll, init)).toBe(false);
+    const updater = onScaleChange.mock.calls[0][0] as (n: number) => number;
+    expect(updater(1)).toBe(expected);
+  });
+
+  it("zooms from a wheel over the page itself", () => {
+    const onScaleChange = vi.fn();
+    const { stage } = renderCanvas({ onScaleChange });
+    expect(wheel(stage, { ctrlKey: true, deltaY: -1 })).toBe(false);
+    expect(onScaleChange).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a plain wheel scroll", { deltaY: 40 }, {}],
+    ["a horizontal Ctrl+wheel", { ctrlKey: true, deltaX: 40, deltaY: 0 }, {}],
+    ["Ctrl+wheel while disabled", { ctrlKey: true, deltaY: 40 }, { disabled: true }],
+  ] as const)("leaves %s to the browser", (_label, init, overrides) => {
+    const onScaleChange = vi.fn();
+    const { container } = renderCanvas({ onScaleChange, ...overrides });
+    const scroll = container.querySelector(".document-scroll") as HTMLDivElement;
+    expect(wheel(scroll, init)).toBe(true);
+    expect(onScaleChange).not.toHaveBeenCalled();
+  });
+
+  it("leaves Ctrl+wheel to the browser without a zoom handler", () => {
+    const { container } = renderCanvas();
+    const scroll = container.querySelector(".document-scroll") as HTMLDivElement;
+    expect(wheel(scroll, { ctrlKey: true, deltaY: 40 })).toBe(true);
+  });
+
+  it("stops listening after unmount", () => {
+    const onScaleChange = vi.fn();
+    const { container, unmount } = renderCanvas({ onScaleChange });
+    const scroll = container.querySelector(".document-scroll") as HTMLDivElement;
+    unmount();
+    wheel(scroll, { ctrlKey: true, deltaY: 40 });
+    expect(onScaleChange).not.toHaveBeenCalled();
+  });
+});
+
 describe("PdfCanvas - effects", () => {
   it("suppresses overlapping text-layer spans for replacement ops", async () => {
     // sourceCoverRect overlapping the whole page so spans (bounded at 0,0,612,792) are hidden
@@ -3138,5 +3189,88 @@ describe("PdfCanvas - text toolbar", () => {
     const { getByLabelText } = renderCanvas({ operations: [op], selectedIds: [op.id], onOperationUpdate });
     fireEvent.click(getByLabelText("Bold"));
     expect(onOperationUpdate).toHaveBeenCalledWith(op.id, expect.objectContaining({ bold: true }));
+  });
+});
+
+describe("PdfCanvas - keyboard text placement", () => {
+  const PLACEMENT_HINT = "Use arrow keys to move the marker, then press Enter to add text";
+
+  function focusedTextStage(overrides: Partial<Props> = {}) {
+    const onOperationAdd = vi.fn();
+    const utils = renderCanvas({ activeTool: "text", onOperationAdd, ...overrides });
+    utils.stage.focus();
+    return { ...utils, onOperationAdd };
+  }
+
+  /** The PDF-space point a new text box is centered on. */
+  function placedCenter(operation: TextOperation) {
+    return { x: operation.rect.x, y: operation.rect.y + operation.rect.height / 2 };
+  }
+
+  it("makes the stage a tab stop that describes keyboard placement for the Text tool", () => {
+    const { stage, rerender, props } = renderCanvas({ activeTool: "text" });
+    expect(stage.tabIndex).toBe(0);
+    expect(stage).toHaveAttribute(
+      "aria-label",
+      "PDF page canvas. Press Enter to place text at the center, or use arrow keys to position before pressing Enter.",
+    );
+    rerender(<PdfCanvas {...props} activeTool="select" />);
+    expect(stage.tabIndex).toBe(0);
+    expect(stage).toHaveAttribute("aria-label", "PDF page canvas");
+  });
+
+  it("places a text box at the page center on Enter", () => {
+    const { stage, onOperationAdd } = focusedTextStage();
+    expect(document.activeElement).toBe(stage);
+    expect(fireEvent.keyDown(stage, { key: "Enter" })).toBe(false);
+    expect(onOperationAdd).toHaveBeenCalledOnce();
+    const created = onOperationAdd.mock.calls[0][0] as TextOperation;
+    expect(created).toMatchObject({ type: "text", pageIndex: 0 });
+    expect(placedCenter(created).x).toBe(306);
+    expect(placedCenter(created).y).toBeCloseTo(396);
+  });
+
+  it("shows a marker and hint while arrow keys move the point, then places text there on Enter", () => {
+    const { container, stage, onOperationAdd } = focusedTextStage({ scale: 2 });
+    expect(fireEvent.keyDown(stage, { key: "ArrowRight" })).toBe(false);
+    const reticle = container.querySelector(".keyboard-placement-reticle") as HTMLElement;
+    expect(reticle).toBeTruthy();
+    // (316, 396) in PDF points at scale 2 is (632, 792) in the viewport.
+    expect(reticle.style.left).toBe("632px");
+    expect(reticle.style.top).toBe("792px");
+    expect(container.querySelector(".canvas-hint__message")?.textContent).toBe(PLACEMENT_HINT);
+    expect(container.querySelector(".canvas-hint__esc")?.textContent).toBe("Press ESC to cancel");
+
+    fireEvent.keyDown(stage, { key: "ArrowUp" });
+    fireEvent.keyDown(stage, { key: "ArrowUp", shiftKey: true });
+    expect(onOperationAdd).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(stage, { key: "Enter" });
+    expect(onOperationAdd).toHaveBeenCalledOnce();
+    const created = onOperationAdd.mock.calls[0][0] as TextOperation;
+    expect(placedCenter(created).x).toBeCloseTo(316);
+    expect(placedCenter(created).y).toBeCloseTo(431);
+    expect(container.querySelector(".keyboard-placement-reticle")).toBeNull();
+  });
+
+  it("cancels a pending placement on Escape without adding text", () => {
+    const { container, stage, onOperationAdd } = focusedTextStage();
+    fireEvent.keyDown(stage, { key: "ArrowLeft" });
+    expect(container.querySelector(".keyboard-placement-reticle")).toBeTruthy();
+    expect(fireEvent.keyDown(stage, { key: "Escape" })).toBe(false);
+    expect(container.querySelector(".keyboard-placement-reticle")).toBeNull();
+    expect(container.querySelector(".canvas-hint__message")?.textContent).not.toBe(PLACEMENT_HINT);
+    expect(onOperationAdd).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["another tool is armed", { activeTool: "shape" } as Partial<Props>],
+    ["an operation is selected", { operations: [shapeOp()], selectedIds: ["shape-1"] } as Partial<Props>],
+  ])("leaves arrow keys and Enter to the browser when %s", (_label, overrides) => {
+    const { container, stage, onOperationAdd } = focusedTextStage(overrides);
+    expect(fireEvent.keyDown(stage, { key: "ArrowDown" })).toBe(true);
+    expect(fireEvent.keyDown(stage, { key: "Enter" })).toBe(true);
+    expect(container.querySelector(".keyboard-placement-reticle")).toBeNull();
+    expect(onOperationAdd).not.toHaveBeenCalled();
   });
 });

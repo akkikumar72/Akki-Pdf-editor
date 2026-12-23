@@ -49,10 +49,14 @@ import { findNearbyTextRunForStyle, groupEditableTextRuns } from "../utils/textR
 import { annotationRectsForClick, annotationRectsForMarquee } from "../utils/textSelection";
 import { viewportRectsOverlap } from "../utils/textMetrics";
 import { safeImageSrc } from "../utils/safeImage";
+import { SCALE_STEP, stepScale } from "../utils/viewport";
 import { FloatingOperationToolbar } from "./FloatingOperationToolbar";
 import { OperationOverlay } from "./OperationOverlay";
 import { ResizeHandles } from "./ResizeHandles";
+import { useKeyboardPlacement } from "./useKeyboardPlacement";
 import { marqueeRect, useStagePointerGestures } from "./useStagePointerGestures";
+
+const KEYBOARD_PLACEMENT_HINT = "Use arrow keys to move the marker, then press Enter to add text";
 
 type PdfCanvasProps = {
   activeTool: EditorTool;
@@ -62,7 +66,6 @@ type PdfCanvasProps = {
   operations: EditOperation[];
   pageIndex: number;
   pageSize?: { width: number; height: number };
-  rotation: number;
   scale: number;
   selectedIds: string[];
   stageRef: MutableRefObject<HTMLDivElement | null>;
@@ -86,6 +89,8 @@ type PdfCanvasProps = {
   onCropApply?: (rect: PdfRect, scope: "current" | "all") => void;
   propertiesOpen?: boolean;
   onPropertiesOpen: () => void;
+  /** Ctrl/Cmd+wheel zoom over the document. */
+  onScaleChange?: (updater: (scale: number) => number) => void;
 };
 
 type CropHandle = "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw";
@@ -185,7 +190,6 @@ export function PdfCanvas({
   operations,
   pageIndex,
   pageSize,
-  rotation,
   scale,
   selectedIds,
   stageRef,
@@ -203,8 +207,10 @@ export function PdfCanvas({
   onCropApply,
   propertiesOpen = false,
   onPropertiesOpen,
+  onScaleChange,
 }: PdfCanvasProps) {
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const pendingImagePoint = useRef<PdfPoint | null>(null);
   const [pendingImage, setPendingImage] = useState<{
     dataUrl: string;
@@ -274,7 +280,7 @@ export function PdfCanvas({
     setCropResize(null);
     setEraserHover(null);
     setCalloutPointDrag(null);
-  }, [document.fingerprint, pageIndex, rotation, scale]);
+  }, [document.fingerprint, pageIndex, scale]);
 
   useEffect(() => {
     if (activeTool !== "select") setSelectedSourceTextKey(undefined);
@@ -291,6 +297,21 @@ export function PdfCanvas({
   useEffect(() => {
     if (selectedIds.length > 0) setSelectedSourceTextKey(undefined);
   }, [selectedIds]);
+
+  // React's onWheel is passive, so the browser's own pinch/Ctrl zoom can only
+  // be cancelled from a native non-passive listener.
+  useEffect(() => {
+    const scroll = scrollRef.current;
+    /* v8 ignore next -- the scroll container renders unconditionally */
+    if (!scroll) return;
+    const handleWheel = (event: WheelEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || disabled || !onScaleChange || event.deltaY === 0) return;
+      event.preventDefault();
+      onScaleChange((value) => stepScale(value, event.deltaY < 0 ? SCALE_STEP : -SCALE_STEP));
+    };
+    scroll.addEventListener("wheel", handleWheel, { passive: false });
+    return () => scroll.removeEventListener("wheel", handleWheel);
+  }, [disabled, onScaleChange]);
 
   useEffect(() => {
     if (!cropSelection) return;
@@ -684,6 +705,22 @@ export function PdfCanvas({
       addAt,
     });
 
+  const { pendingPoint: keyboardPlacementPoint, handleStageKeyDown } = useKeyboardPlacement({
+    activeTool,
+    disabled,
+    hasSelection: selectedIds.length > 0,
+    pageIndex,
+    pageWidth,
+    pageHeight,
+    onPlace: (point) => {
+      const viewportPoint = pdfPointToViewport(point, pageHeight, scale);
+      void addAt({ left: viewportPoint.x, top: viewportPoint.y, width: 1, height: 1 });
+    },
+  });
+  const keyboardPlacementViewportPoint = keyboardPlacementPoint
+    ? pdfPointToViewport(keyboardPlacementPoint, pageHeight, scale)
+    : null;
+
   // Feeds the "Moving N objects" status readout while a drag is actually moving.
   useEffect(() => {
     onDraggingChange?.(drag?.liveDelta ? drag.ids.length : 0);
@@ -1031,11 +1068,14 @@ export function PdfCanvas({
         )}
       </div>
 
-      <div className="document-scroll">
+      <div ref={scrollRef} className="document-scroll">
         <div
           ref={stageRef}
           className={`page-stage${activeTool === "text" ? " is-text-tool" : ""}${activeTool === "draw" || activeTool === "ink" || activeTool === "freehand-highlight" ? " is-ink-tool" : ""}${activeTool === "erase" ? " is-eraser-tool" : ""}${activeTool === "crop" ? " is-crop-tool" : ""}`}
-          tabIndex={-1}
+          tabIndex={0}
+          aria-label={activeTool === "text"
+            ? "PDF page canvas. Press Enter to place text at the center, or use arrow keys to position before pressing Enter."
+            : "PDF page canvas"}
           style={{
             width: pageWidth * scale,
             minHeight: pageHeight * scale,
@@ -1046,6 +1086,7 @@ export function PdfCanvas({
           onPointerCancel={handleStagePointerCancel}
           onPointerLeave={() => setEraserHover(null)}
           onClick={handleStageClick}
+          onKeyDown={handleStageKeyDown}
         >
           <Document
             key={revisionKey(document.bytes)}
@@ -1055,7 +1096,6 @@ export function PdfCanvas({
             <Page
               pageNumber={pageIndex + 1}
               scale={scale}
-              rotate={rotation}
               renderAnnotationLayer
               renderTextLayer
               onRenderSuccess={() => setIsPageRendered(true)}
@@ -1169,6 +1209,14 @@ export function PdfCanvas({
                 ))}
               </div>
             </div>
+          ) : null}
+
+          {keyboardPlacementViewportPoint ? (
+            <div
+              className="keyboard-placement-reticle"
+              aria-hidden="true"
+              style={{ left: keyboardPlacementViewportPoint.x, top: keyboardPlacementViewportPoint.y }}
+            />
           ) : null}
 
           {selectDraw ? <div className="select-marquee" aria-hidden="true" style={marqueeRect(selectDraw)} /> : null}
@@ -1321,8 +1369,12 @@ export function PdfCanvas({
         </div>
       </div>
 
-      {activeTool !== "select" && !editingTextId && !drag && !resize && !cropSelection && (hintVisible || draw || inkDraw || eraseDraw) ? (
-        <CanvasHintBanner tool={activeTool} drawing={Boolean(draw || inkDraw || eraseDraw)} />
+      {activeTool !== "select" && !editingTextId && !drag && !resize && !cropSelection && (hintVisible || draw || inkDraw || eraseDraw || keyboardPlacementPoint) ? (
+        <CanvasHintBanner
+          tool={activeTool}
+          drawing={Boolean(draw || inkDraw || eraseDraw)}
+          message={keyboardPlacementPoint ? KEYBOARD_PLACEMENT_HINT : undefined}
+        />
       ) : null}
 
       <button className="floating-image" disabled={activeTool !== "image"} onClick={() => imageInputRef.current?.click()}>

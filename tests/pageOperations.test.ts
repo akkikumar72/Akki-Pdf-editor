@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  duplicatePageSizes,
   extractedContentAfterDelete,
+  extractedContentAfterDuplicate,
   extractedContentAfterInsert,
+  extractedContentAfterMove,
+  movePageIndex,
   remapOperationsForCroppedPages,
+  reorderPageSizes,
   shiftOperationsForDeletedPage,
+  shiftOperationsForDuplicatedPage,
   shiftOperationsForInsertedPage,
+  shiftOperationsForMovedPage,
 } from "../src/editor/pageOperations";
 import type { EditOperation, TextItem, TextOperation } from "../src/types/editor";
 
@@ -345,5 +352,111 @@ describe("page operations: extracted content", () => {
     const content = extractedContentAfterDelete({ items: [text("a", 0), text("b", 1), text("c", 2)], links: [link(1), link(2)] }, 1);
     expect(content.items.map((item) => [item.str, item.pageIndex])).toEqual([["a", 0], ["c", 1]]);
     expect(content.links.map((entry) => entry.pageIndex)).toEqual([1]);
+  });
+});
+
+describe("page operations: moving a page", () => {
+  const targetOf = (operation: EditOperation) =>
+    operation.type === "link" && operation.target.kind === "page" ? operation.target.pageIndex : undefined;
+
+  it("sends the moved page to its target and shifts the pages it passed", () => {
+    // Pages [A, B, C, D, E]; moving B (1) to 3 gives [A, C, D, B, E].
+    expect([0, 1, 2, 3, 4].map((page) => movePageIndex(page, 1, 3))).toEqual([0, 3, 1, 2, 4]);
+    // Moving D (3) to 1 gives [A, D, B, C, E].
+    expect([0, 1, 2, 3, 4].map((page) => movePageIndex(page, 3, 1))).toEqual([0, 2, 3, 1, 4]);
+    expect([0, 1, 2].map((page) => movePageIndex(page, 2, 2))).toEqual([0, 1, 2]);
+  });
+
+  it("moves overlays and internal link targets with their pages", () => {
+    const moved = shiftOperationsForMovedPage(
+      [operation("on-0", 0), operation("on-1", 1), operation("on-2", 2), pageLink("link", 2, 0), operation("on-3", 3)],
+      0,
+      2,
+    );
+    expect(moved.map((op) => [op.id, op.pageIndex, targetOf(op)])).toEqual([
+      ["on-0", 2, undefined],
+      ["on-1", 0, undefined],
+      ["on-2", 1, undefined],
+      ["link", 1, 2],
+      ["on-3", 3, undefined],
+    ]);
+  });
+
+  it("keeps the same overlays when a page stays where it is", () => {
+    const operations = [operation("a", 0), pageLink("b", 1, 0)];
+    expect(shiftOperationsForMovedPage(operations, 1, 1)).toBe(operations);
+  });
+
+  it("renumbers extracted text and links with the moved pages", () => {
+    const text = (str: string, pageIndex: number): TextItem => ({ str, pageIndex, rect: { x: 0, y: 0, width: 1, height: 1 } });
+    const content = {
+      items: [text("a", 0), text("b", 1), text("c", 2)],
+      links: [{ pageIndex: 2, rect: { x: 0, y: 0, width: 1, height: 1 }, target: { kind: "url" as const, href: "https://a.test" } }],
+    };
+    const moved = extractedContentAfterMove(content, 2, 0);
+    expect(moved.items.map((item) => [item.str, item.pageIndex])).toEqual([["a", 1], ["b", 2], ["c", 0]]);
+    expect(moved.links.map((link) => link.pageIndex)).toEqual([0]);
+    expect(extractedContentAfterMove(content, 1, 1)).toBe(content);
+  });
+
+  it("reorders page sizes into a new array", () => {
+    const sizes = ["A", "B", "C", "D"];
+    expect(reorderPageSizes(sizes, 0, 2)).toEqual(["B", "C", "A", "D"]);
+    expect(reorderPageSizes(sizes, 3, 1)).toEqual(["A", "D", "B", "C"]);
+    const unchanged = reorderPageSizes(sizes, 2, 2);
+    expect(unchanged).toEqual(sizes);
+    expect(unchanged).not.toBe(sizes);
+    expect(sizes).toEqual(["A", "B", "C", "D"]);
+  });
+});
+
+describe("page operations: duplicating a page", () => {
+  const targetOf = (operation: EditOperation) =>
+    operation.type === "link" && operation.target.kind === "page" ? operation.target.pageIndex : undefined;
+
+  it("copies the source page's overlays onto the duplicate and shifts later pages", () => {
+    const shifted = shiftOperationsForDuplicatedPage(
+      [operation("on-0", 0), operation("on-1", 1), pageLink("to-2", 1, 2), pageLink("to-0", 2, 0)],
+      1,
+    );
+    const originals = shifted.slice(0, 4);
+    const copies = shifted.slice(4);
+
+    expect(originals.map((op) => [op.id, op.pageIndex, targetOf(op)])).toEqual([
+      ["on-0", 0, undefined],
+      ["on-1", 1, undefined],
+      ["to-2", 1, 3],
+      ["to-0", 3, 0],
+    ]);
+    expect(copies.map((op) => [op.type, op.pageIndex, targetOf(op)])).toEqual([
+      ["text", 2, undefined],
+      ["link", 2, 3],
+    ]);
+    const ids = new Set(shifted.map((op) => op.id));
+    expect(ids.size).toBe(shifted.length);
+    expect((copies[0] as TextOperation).text).toBe("on-1");
+    expect(copies[0].createdAt).toBeGreaterThan(1);
+  });
+
+  it("adds nothing when the source page has no overlays", () => {
+    const shifted = shiftOperationsForDuplicatedPage([operation("a", 0), operation("b", 2)], 1);
+    expect(shifted.map((op) => [op.id, op.pageIndex])).toEqual([["a", 0], ["b", 3]]);
+  });
+
+  it("gives the duplicate the source page's text and links and shifts later pages", () => {
+    const text = (str: string, pageIndex: number): TextItem => ({ str, pageIndex, rect: { x: 0, y: 0, width: 1, height: 1 } });
+    const link = (pageIndex: number) => ({ pageIndex, rect: { x: 0, y: 0, width: 1, height: 1 }, target: { kind: "page" as const, pageIndex: 0 } });
+    const content = extractedContentAfterDuplicate({ items: [text("a", 0), text("b", 1), text("c", 2)], links: [link(1), link(2)] }, 1);
+    expect(content.items.map((item) => [item.str, item.pageIndex])).toEqual([["a", 0], ["b", 1], ["c", 3], ["b", 2]]);
+    expect(content.links.map((entry) => entry.pageIndex)).toEqual([1, 3, 2]);
+  });
+
+  it("inserts a copy of the source page's size right after it", () => {
+    const sizes = ["A", "B", "C"];
+    expect(duplicatePageSizes(sizes, 1)).toEqual(["A", "B", "B", "C"]);
+    expect(duplicatePageSizes(sizes, 2)).toEqual(["A", "B", "C", "C"]);
+    expect(duplicatePageSizes(sizes, 3)).toEqual(sizes);
+    expect(duplicatePageSizes(sizes, -1)).toEqual(sizes);
+    expect(sizes).toEqual(["A", "B", "C"]);
   });
 });

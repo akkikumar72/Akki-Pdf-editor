@@ -20,7 +20,6 @@ function makeProps(overrides: Partial<React.ComponentProps<typeof ToolRibbon>> =
     onRedo: vi.fn(),
     onRemove: vi.fn(),
     onRestoreHistory: vi.fn(),
-    onRotate: vi.fn(),
     onRotatePage: vi.fn(),
     onUndo: vi.fn(),
     onZoomIn: vi.fn(),
@@ -61,8 +60,7 @@ describe("ToolRibbon", () => {
     expect(props.onZoomIn).toHaveBeenCalled();
     fireEvent.click(screen.getByTitle("Zoom out"));
     expect(props.onZoomOut).toHaveBeenCalled();
-    fireEvent.click(screen.getByTitle("Rotate view"));
-    expect(props.onRotate).toHaveBeenCalled();
+    expect(screen.queryByTitle("Rotate view")).toBeNull();
     fireEvent.click(screen.getByTitle("Rotate page permanently"));
     expect(props.onRotatePage).toHaveBeenCalled();
     fireEvent.click(screen.getByTitle("Insert blank page after current page"));

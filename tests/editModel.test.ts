@@ -282,6 +282,46 @@ describe("edit reducer", () => {
     expect(editReducer(added, { type: "translate", ids: [], dx: 5, dy: 5 })).toBe(added);
   });
 
+  it("reorder changes paint order as one labelled undo step that undo and redo replay", () => {
+    const second: TextOperation = { ...operation, id: "text_2" };
+    const third: TextOperation = { ...operation, id: "text_3" };
+    const state = editReducer(initialEditState, { type: "reset", operations: [operation, second, third] });
+    const selected = editReducer(state, { type: "select", ids: ["text_1"] });
+
+    const front = editReducer(selected, { type: "reorder", ids: ["text_1"], direction: "front" });
+    expect(front.operations.map((op) => op.id)).toEqual(["text_2", "text_3", "text_1"]);
+    expect(front.selectedIds).toEqual(["text_1"]);
+    expect(front.past).toHaveLength(selected.past.length + 1);
+    expect(front.past.at(-1)?.label).toBe("Bring to front");
+
+    const undone = editReducer(front, { type: "undo" });
+    expect(undone.operations.map((op) => op.id)).toEqual(["text_1", "text_2", "text_3"]);
+    const redone = editReducer(undone, { type: "redo" });
+    expect(redone.operations.map((op) => op.id)).toEqual(["text_2", "text_3", "text_1"]);
+  });
+
+  it.each([
+    ["forward", ["text_2", "text_1", "text_3"], "Bring forward"],
+    ["backward", ["text_1", "text_3", "text_2"], "Send backward"],
+    ["back", ["text_2", "text_1", "text_3"], "Send to back"],
+  ] as const)("reorder %s uses its own history label", (direction, expected, label) => {
+    const state = editReducer(initialEditState, {
+      type: "reset",
+      operations: [operation, { ...operation, id: "text_2" }, { ...operation, id: "text_3" }],
+    });
+    const id = direction === "forward" ? "text_1" : direction === "backward" ? "text_3" : "text_2";
+    const next = editReducer(state, { type: "reorder", ids: [id], direction });
+    expect(next.operations.map((op) => op.id)).toEqual(expected);
+    expect(next.past.at(-1)?.label).toBe(label);
+  });
+
+  it("reorder that moves nothing returns the same state without an empty undo step", () => {
+    const state = editReducer(initialEditState, { type: "reset", operations: [operation, { ...operation, id: "text_2" }] });
+    expect(editReducer(state, { type: "reorder", ids: ["text_2"], direction: "front" })).toBe(state);
+    expect(editReducer(state, { type: "reorder", ids: ["text_1"], direction: "backward" })).toBe(state);
+    expect(editReducer(state, { type: "reorder", ids: [], direction: "forward" })).toBe(state);
+  });
+
   it("undo with no past returns the same state", () => {
     expect(editReducer(initialEditState, { type: "undo" })).toBe(initialEditState);
   });

@@ -33,7 +33,6 @@ type Props = {
   onInsertPage: () => void;
   onDeletePage: () => void;
   onRotatePage: () => void;
-  onRotateView: () => void;
   onFit: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -377,9 +376,6 @@ export function WorkbenchSidebar(props: Props) {
         </button>
         <button disabled={props.disabled} aria-label="Fit page from sidebar" onClick={props.onFit}>
           <WorkbenchIcon name="arrows-out-simple" />
-        </button>
-        <button disabled={props.disabled} aria-label="Rotate view from sidebar" onClick={props.onRotateView}>
-          <WorkbenchIcon name="arrow-clockwise" />
         </button>
       </div>
     </div>

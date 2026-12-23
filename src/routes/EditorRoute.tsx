@@ -8,8 +8,18 @@ import { PdfCanvas } from "../components/PdfCanvas";
 import { StatusBar } from "../components/StatusBar";
 import { ToolRibbon } from "../components/ToolRibbon";
 import { createOperationsForTool } from "../editor/operationFactory";
+import { clampNudgeDelta } from "../editor/selectionModel";
 import { useEditor } from "../state/editorContext";
 import type { EditorTool } from "../types/editor";
+import { clampScale, SCALE_STEP, stepScale } from "../utils/viewport";
+
+// PDF y grows upward, so ArrowUp is +y.
+const NUDGE_DIRECTIONS: Partial<Record<string, { x: number; y: number }>> = {
+  ArrowUp: { x: 0, y: 1 },
+  ArrowDown: { x: 0, y: -1 },
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
+};
 
 export function EditorRoute() {
   const editor = useEditor();
@@ -17,7 +27,25 @@ export function EditorRoute() {
   const [restoreChecked, setRestoreChecked] = useState(false);
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [movingCount, setMovingCount] = useState(0);
-  const { document, editState, isBusy, redo, restoreLatestSession, undo } = editor;
+  const {
+    copySelected,
+    document,
+    duplicateSelected,
+    editState,
+    isBusy,
+    pageIndex,
+    pageSizes,
+    pasteClipboard,
+    redo,
+    reorderSelected,
+    restoreLatestSession,
+    selectAllOnPage,
+    setPageIndex,
+    setScale,
+    translateOperations,
+    undo,
+    visibleOperations,
+  } = editor;
 
   const handleToolChange = (tool: EditorTool) => {
     if (tool === "mark-cross") {
@@ -45,35 +73,24 @@ export function EditorRoute() {
       editor.setStatus("Cross inserted at page center");
       return;
     }
-    if (tool === "crop" && editor.rotation !== 0) {
-      editor.setRotation(0);
-      editor.setStatus("View reset to original orientation for accurate cropping.");
-    }
     editor.setActiveTool(tool);
   };
 
-  const fitPage = () => {
-    const size = editor.pageSizes[editor.pageIndex];
+  const fitPage = useCallback(() => {
+    const size = pageSizes[pageIndex];
     const viewport = window.document.querySelector(".document-scroll");
     if (!size || !viewport) return;
     const style = window.getComputedStyle(viewport);
     const horizontalPadding =
       Number(style.paddingLeft.replace("px", "")) + Number(style.paddingRight.replace("px", ""));
     const verticalPadding = Number(style.paddingTop.replace("px", "")) + Number(style.paddingBottom.replace("px", ""));
-    const rotated = editor.rotation % 180 !== 0;
-    const width = rotated ? size.height : size.width;
-    const height = rotated ? size.width : size.height;
-    editor.setScale(
-      Math.max(
-        0.2,
-        Math.min(
-          2.4,
-          (viewport.clientWidth - horizontalPadding) / width,
-          (viewport.clientHeight - verticalPadding) / height,
-        ),
-      ),
+    const fit = Math.min(
+      (viewport.clientWidth - horizontalPadding) / size.width,
+      (viewport.clientHeight - verticalPadding) / size.height,
     );
-  };
+    // Floor before clampScale rounds, so the fitted page never overflows the viewport.
+    setScale(clampScale(Math.floor(fit * 100) / 100));
+  }, [pageIndex, pageSizes, setScale]);
 
   const closeProperties = useCallback(() => {
     setPropertiesOpen(false);
@@ -99,8 +116,11 @@ export function EditorRoute() {
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [closeProperties, propertiesOpen]);
 
+  const zoomIn = () => setScale((value) => stepScale(value, SCALE_STEP));
+  const zoomOut = () => setScale((value) => stepScale(value, -SCALE_STEP));
+
   useEffect(() => {
-    const handleHistoryShortcut = (event: KeyboardEvent) => {
+    const handleShortcut = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !document || isBusy) return;
       const target = event.target;
       if (
@@ -110,7 +130,72 @@ export function EditorRoute() {
       )
         return;
 
+      const modifier = event.metaKey || event.ctrlKey;
+      if (!modifier && !event.altKey && (event.key === "PageUp" || event.key === "PageDown")) {
+        const next = event.key === "PageUp" ? pageIndex - 1 : pageIndex + 1;
+        if (next < 0 || next >= document.pageCount) return;
+        event.preventDefault();
+        setPageIndex(next);
+        return;
+      }
+      if (modifier && !event.altKey && (event.key === "=" || event.key === "+" || event.key === "-" || event.key === "0")) {
+        event.preventDefault();
+        if (event.key === "0") fitPage();
+        else setScale((value) => stepScale(value, event.key === "-" ? -SCALE_STEP : SCALE_STEP));
+        return;
+      }
+
+      const hasSelection = editState.selectedIds.length > 0;
+      if (modifier && !event.altKey && (event.key === "]" || event.key === "}" || event.key === "[" || event.key === "{")) {
+        if (!hasSelection) return;
+        event.preventDefault();
+        const forward = event.key === "]" || event.key === "}";
+        reorderSelected(forward ? (event.shiftKey ? "front" : "forward") : event.shiftKey ? "back" : "backward");
+        return;
+      }
+
       const key = event.key.toLowerCase();
+      if (modifier && !event.altKey && !event.shiftKey) {
+        if (key === "a") {
+          event.preventDefault();
+          selectAllOnPage();
+          return;
+        }
+        if (key === "d") {
+          if (!hasSelection) return;
+          event.preventDefault();
+          duplicateSelected();
+          return;
+        }
+        if (key === "c") {
+          // Selected page text keeps the browser's own copy.
+          if (!hasSelection || window.getSelection()?.toString()) return;
+          event.preventDefault();
+          copySelected();
+          return;
+        }
+        if (key === "v") {
+          if (pasteClipboard()) event.preventDefault();
+          return;
+        }
+      }
+
+      const nudge = NUDGE_DIRECTIONS[event.key];
+      if (nudge && !modifier && !event.altKey) {
+        // Focused controls (crop and callout handles, toolbar buttons) keep their own arrows.
+        if (target instanceof HTMLElement && target.closest("button")) return;
+        const size = pageSizes[pageIndex];
+        const selected = new Set(editState.selectedIds);
+        const moving = visibleOperations.filter((operation) => selected.has(operation.id));
+        if (!size || moving.length === 0) return;
+        const step = event.shiftKey ? 10 : 1;
+        const { dx, dy } = clampNudgeDelta(moving, nudge.x * step, nudge.y * step, size.width, size.height);
+        if (dx === 0 && dy === 0) return;
+        event.preventDefault();
+        translateOperations(moving.map((operation) => operation.id), dx, dy);
+        return;
+      }
+
       const isUndo = (event.metaKey || event.ctrlKey) && key === "z" && !event.shiftKey;
       const isRedo =
         ((event.metaKey || event.ctrlKey) && key === "z" && event.shiftKey) || (event.ctrlKey && key === "y");
@@ -121,9 +206,29 @@ export function EditorRoute() {
       void (isUndo ? undo() : redo());
     };
 
-    window.addEventListener("keydown", handleHistoryShortcut);
-    return () => window.removeEventListener("keydown", handleHistoryShortcut);
-  }, [document, editState.future.length, editState.past.length, isBusy, redo, undo]);
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, [
+    copySelected,
+    document,
+    duplicateSelected,
+    editState.future.length,
+    editState.past.length,
+    editState.selectedIds,
+    fitPage,
+    isBusy,
+    pageIndex,
+    pageSizes,
+    pasteClipboard,
+    redo,
+    reorderSelected,
+    selectAllOnPage,
+    setPageIndex,
+    setScale,
+    translateOperations,
+    undo,
+    visibleOperations,
+  ]);
 
   useEffect(() => {
     if (document) return;
@@ -170,15 +275,11 @@ export function EditorRoute() {
           onRemove={editor.removeSelected}
           onDeletePage={editor.deleteCurrentPage}
           onInsertPage={editor.insertPageAfter}
-          onRotate={() => {
-            editor.setActiveTool("select");
-            editor.setRotation((value) => (value + 90) % 360);
-          }}
           onRotatePage={editor.rotateCurrentPage}
           onRestoreHistory={editor.restoreHistoryEntry}
           onUndo={() => void undo()}
-          onZoomIn={() => editor.setScale((value) => Math.min(2.4, value + 0.1))}
-          onZoomOut={() => editor.setScale((value) => Math.max(0.2, value - 0.1))}
+          onZoomIn={zoomIn}
+          onZoomOut={zoomOut}
           scale={editor.scale}
           selectedIds={editState.selectedIds}
         />
@@ -200,13 +301,9 @@ export function EditorRoute() {
           onInsertPage={editor.insertPageAfter}
           onDeletePage={editor.deleteCurrentPage}
           onRotatePage={editor.rotateCurrentPage}
-          onRotateView={() => {
-            editor.setActiveTool("select");
-            editor.setRotation((value) => (value + 90) % 360);
-          }}
           onFit={fitPage}
-          onZoomIn={() => editor.setScale((value) => Math.min(2.4, value + 0.1))}
-          onZoomOut={() => editor.setScale((value) => Math.max(0.2, value - 0.1))}
+          onZoomIn={zoomIn}
+          onZoomOut={zoomOut}
           onUndo={() => void undo()}
           onRedo={() => void redo()}
           onRestoreHistory={editor.restoreHistoryEntry}
@@ -221,6 +318,9 @@ export function EditorRoute() {
               pdfBytes={document.bytes}
               pageSizes={editor.pageSizes}
               onSelect={editor.setPageIndex}
+              disabled={isBusy}
+              onDuplicatePage={editor.duplicatePage}
+              onMovePage={editor.movePage}
             />
           }
         />
@@ -237,6 +337,7 @@ export function EditorRoute() {
             onClose={closeProperties}
             onExport={editor.runExport}
             onRemoveSelected={editor.removeSelected}
+            onReorderSelected={reorderSelected}
             onUpdate={editor.updateOperation}
           />
         ) : undefined
@@ -252,6 +353,7 @@ export function EditorRoute() {
           scale={editor.scale}
           selectedCount={editState.selectedIds.length}
           status={editor.status}
+          onSelectPage={editor.setPageIndex}
         />
       }
     >
@@ -272,10 +374,10 @@ export function EditorRoute() {
         onCropApply={editor.cropPages}
         propertiesOpen={propertiesOpen}
         onPropertiesOpen={() => setPropertiesOpen(true)}
+        onScaleChange={editor.setScale}
         operations={editor.visibleOperations}
         pageIndex={editor.pageIndex}
         pageSize={editor.pageSizes[editor.pageIndex]}
-        rotation={editor.rotation}
         scale={editor.scale}
         selectedIds={editState.selectedIds}
         stageRef={editor.pageStageRef}
