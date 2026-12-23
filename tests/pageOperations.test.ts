@@ -432,7 +432,6 @@ describe("page operations: duplicating a page", () => {
       ["text", 2, undefined],
       ["link", 2, 3],
     ]);
-    // Copies are independent overlays, not aliases of the source page's.
     const ids = new Set(shifted.map((op) => op.id));
     expect(ids.size).toBe(shifted.length);
     expect((copies[0] as TextOperation).text).toBe("on-1");

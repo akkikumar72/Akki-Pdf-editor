@@ -206,7 +206,6 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
     expect(skipped).toEqual([]);
     const reloaded = await PDFDocument.load(out);
     expect(reloaded.getPageCount()).toBe(1);
-    // Subsetted Noto Sans font descriptor appears in the exported PDF bytes.
     const rawPdf = Buffer.from(out).toString("latin1");
     expect(rawPdf).toContain("NotoSans-Regular");
   });

@@ -352,7 +352,6 @@ describe("cloneOperationForPaste", () => {
     expect(calloutCopy.anchor).toEqual({ x: 59, y: 126 });
     expect(calloutCopy.elbow).toEqual({ x: 86, y: 126 });
 
-    // Onto another page every drawn point stays put.
     expect((cloneOperationForPaste(ink, 0, 2) as InkOperation).points).toEqual(ink.points);
     expect((cloneOperationForPaste(line, 0, 2) as ShapeOperation).end).toEqual(line.end);
     expect((cloneOperationForPaste(callout, 0, 2) as AnnotationOperation).anchor).toEqual(callout.anchor);

@@ -865,7 +865,6 @@ describe("clipboard, select all and layer order", () => {
     });
     expect(copied).toBe(true);
     expect(result.current.status).toBe("Copied 2 objects");
-    // Copying alone changes no operations and adds no undo step.
     expect(result.current.editState.operations).toHaveLength(2);
   });
 
@@ -889,7 +888,6 @@ describe("clipboard, select all and layer order", () => {
     expect(second.rect).toMatchObject({ x: 124, y: 176 });
     expect(new Set([source.id, first.id, second.id]).size).toBe(3);
     expect(result.current.editState.selectedIds).toEqual([second.id]);
-    // Each paste is its own undo step.
     act(() => {
       void result.current.undo();
     });

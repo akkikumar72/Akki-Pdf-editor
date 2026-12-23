@@ -69,7 +69,6 @@ describe("PageRail page actions", () => {
     expect(onMovePage).toHaveBeenLastCalledWith(1, 2);
     fireEvent.click(screen.getByRole("button", { name: "Duplicate page 3" }));
     expect(onDuplicatePage).toHaveBeenCalledWith(2);
-    // Page actions do not also navigate to the page.
     expect(onSelect).not.toHaveBeenCalled();
 
     expect(screen.getAllByTestId("pdf-page")).toHaveLength(3);
