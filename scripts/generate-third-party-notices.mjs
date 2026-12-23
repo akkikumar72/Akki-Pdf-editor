@@ -18,6 +18,30 @@ function normalizeNoticeText(text) {
 
 const fallbackLicences = new Map([
   [
+    "@pdf-lib/fontkit@1.1.1",
+    `MIT License
+
+Copyright (c) Andrew Dillon and contributors (derived from fontkit by Devon Govett)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.`,
+  ],
+  [
     "jsesc@3.1.0",
     `MIT License
 
@@ -167,6 +191,13 @@ RUNTIME AND DISTRIBUTED ASSET NOTES
 - Google Fonts are requested remotely and are not included in the repository.
   Each remains under its family-specific licence. The families are primarily
   OFL-1.1; Satisfy is Apache-2.0. Source: https://github.com/google/fonts
+- Noto Sans Regular (src/assets/fonts/NotoSans-Regular.ttf) is bundled as a
+  lazy-loaded Unicode fallback font for PDF export under the SIL Open Font
+  License 1.1. Source: https://github.com/notofonts/latin-greek-cyrillic
+
+NOTO SANS SIL OPEN FONT LICENSE 1.1
+
+${readFileSync(join(projectRoot, "src/assets/fonts/OFL.txt"), "utf8").trim()}
 
 PHOSPHOR ICONS MIT LICENCE
 

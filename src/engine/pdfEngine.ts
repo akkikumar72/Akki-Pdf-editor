@@ -10,6 +10,7 @@ import type {
 } from "../types/editor";
 import { collapseSupersededPaintRuns } from "../utils/textRunGrouping";
 import { sanitizeEmailToMailto, sanitizeTel, sanitizeUrl } from "../utils/url";
+import { fallbackFontCovers, fontkit, loadFallbackFontBytes } from "./fallbackFont";
 import { cleanPdfFontName, inferFontWeight, inferItalic, resolvePdfFont } from "./fontResolver";
 import {
   type WriterContext,
@@ -485,7 +486,18 @@ export class PdfEngine {
       return embeddedFonts.get(key)!;
     };
 
-    const ctx: WriterContext = { getFont };
+    let fontkitRegistered = false;
+    let fallbackFontPromise: Promise<PDFFont> | null = null;
+    const getFallbackFont = async (text: string): Promise<PDFFont | null> => {
+      if (!(await fallbackFontCovers(text))) return null;
+      if (!fontkitRegistered) {
+        pdf.registerFontkit(fontkit);
+        fontkitRegistered = true;
+      }
+      fallbackFontPromise ??= loadFallbackFontBytes().then((bytes) => pdf.embedFont(bytes, { subset: true }));
+      return fallbackFontPromise;
+    };
+    const ctx: WriterContext = { getFont, getFallbackFont };
 
     for (const operation of operations) {
       const page = pages[operation.pageIndex];

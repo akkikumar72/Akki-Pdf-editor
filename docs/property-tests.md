@@ -34,6 +34,7 @@ Run against real pdf-lib documents and real WinAnsi standard fonts.
 | link-export-sanitize | f1e7d6b, 412a49b | A URL link is written only when it survives `sanitizeUrl` |
 | line-direction | 765b56d | A line runs start → end; arrowheads open back from the end |
 | multiline-export | plan 024 (fixed on this branch) | Multi-line text exports every line, aligned on its own, one font size apart |
+| unicode-fallback-font | plan 016 (fix/active-bugs) | Any non-empty Latin-ext, Greek, or Cyrillic string exports cleanly via the Noto Sans fallback with zero skipped ops |
 
 ## Text geometry, selection and placement — `regressions.geometry.property.test.ts`
 

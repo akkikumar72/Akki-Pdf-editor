@@ -125,14 +125,14 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
     vi.restoreAllMocks();
   });
 
-  /** Cyrillic text that no WinAnsi-encoded standard font can draw. */
+  /** CJK text outside both WinAnsi standard fonts and the bundled Latin/Greek/Cyrillic Noto Sans fallback. */
   function unencodableTextOp(overrides: Partial<Extract<EditOperation, { type: "text" }>> = {}): EditOperation {
     return {
       id: "bad_text",
       type: "text",
       pageIndex: 0,
       rect: { x: 40, y: 700, width: 200, height: 24 },
-      text: "Привет мир",
+      text: "日本語テスト",
       fontFamily: "Helvetica",
       fontSize: 14,
       color: "#000000",
@@ -141,6 +141,95 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
       ...overrides,
     };
   }
+
+  it("embeds the bundled Noto Sans fallback lazily for Cyrillic, Greek, and Latin-extended text across writers", async () => {
+    const original = await blankPdfBytes();
+    const skipped: string[] = [];
+    const operations: EditOperation[] = [
+      {
+        id: "cyrillic_text",
+        type: "text",
+        pageIndex: 0,
+        rect: { x: 40, y: 720, width: 220, height: 24 },
+        text: "Hello\nПривет мир · Αθήνα · Łódź",
+        fontFamily: "Helvetica",
+        fontSize: 14,
+        color: "#000000",
+        align: "left",
+        createdAt: 1,
+      },
+      {
+        id: "cyrillic_stamp",
+        type: "stamp",
+        pageIndex: 0,
+        rect: { x: 30, y: 650, width: 160, height: 52 },
+        label: "Привет",
+        subline: "Автор",
+        color: "#166534",
+        borderColor: "#166534",
+        createdAt: 2,
+      },
+      {
+        id: "cyrillic_note",
+        type: "annotation",
+        kind: "note",
+        pageIndex: 0,
+        rect: { x: 220, y: 650, width: 160, height: 40 },
+        color: "#b45309",
+        text: "заметка",
+        createdAt: 3,
+      },
+      {
+        id: "greek_callout",
+        type: "annotation",
+        kind: "callout",
+        pageIndex: 0,
+        rect: { x: 220, y: 580, width: 160, height: 40 },
+        color: "#1d4ed8",
+        text: "Αθήνα",
+        createdAt: 4,
+      },
+      {
+        id: "latin_ext_redaction",
+        type: "redaction",
+        mode: "area",
+        pageIndex: 0,
+        rect: { x: 40, y: 580, width: 140, height: 28 },
+        fillColor: "#111111",
+        overlayText: "POUFNE ŁÓDŹ",
+        createdAt: 5,
+      },
+    ];
+    const out = await pdfEngine.savePdf(original, operations, {
+      onOperationError: (operation) => skipped.push(operation.id),
+    });
+    expect(skipped).toEqual([]);
+    const reloaded = await PDFDocument.load(out);
+    expect(reloaded.getPageCount()).toBe(1);
+    // Subsetted Noto Sans font descriptor appears in the exported PDF bytes.
+    const rawPdf = Buffer.from(out).toString("latin1");
+    expect(rawPdf).toContain("NotoSans-Regular");
+  });
+
+  it("does not embed the Noto Sans fallback when all operations are WinAnsi-encodable", async () => {
+    const original = await blankPdfBytes();
+    const out = await pdfEngine.savePdf(original, [
+      {
+        id: "ascii_text",
+        type: "text",
+        pageIndex: 0,
+        rect: { x: 40, y: 700, width: 200, height: 24 },
+        text: "Standard WinAnsi €100",
+        fontFamily: "Helvetica",
+        fontSize: 14,
+        color: "#000000",
+        align: "left",
+        createdAt: 1,
+      },
+    ]);
+    const rawPdf = Buffer.from(out).toString("latin1");
+    expect(rawPdf).not.toContain("NotoSans-Regular");
+  });
 
   it("skips an unencodable text op, reports it, and still writes the remaining operations", async () => {
     const original = await blankPdfBytes();
@@ -228,7 +317,7 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         type: "stamp",
         pageIndex: 0,
         rect: { x: 30, y: 700, width: 140, height: 46 },
-        label: "Привет",
+        label: "承認",
         color: "#166534",
         borderColor: "#166534",
         createdAt: 1,
@@ -239,7 +328,7 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         pageIndex: 0,
         rect: { x: 30, y: 640, width: 140, height: 58 },
         label: "OK",
-        subline: "Автор",
+        subline: "担当者",
         color: "#166534",
         borderColor: "#166534",
         createdAt: 2,
@@ -251,7 +340,7 @@ describe("PdfEngine.savePdf – per-operation error isolation", () => {
         pageIndex: 0,
         rect: { x: 220, y: 700, width: 160, height: 40 },
         color: "#b45309",
-        text: "заметка",
+        text: "メモ 🚀",
         createdAt: 3,
       },
     ];

@@ -87,7 +87,35 @@ export type FontLookup = (
  */
 export type WriterContext = {
   getFont: FontLookup;
+  /**
+   * Resolves a bundled Unicode fallback font when the primary StandardFont
+   * cannot encode `text`. Returns `null` when the fallback font also lacks a
+   * glyph for any character in `text` so callers fail cleanly instead of
+   * embedding `.notdef` tofu boxes.
+   */
+  getFallbackFont?: (text: string) => Promise<PDFFont | null>;
 };
+
+async function resolveEncodableFont(
+  ctx: WriterContext,
+  cleanedText: string,
+  fontFamily?: string,
+  style?: { bold?: boolean; italic?: boolean; fontWeight?: number; fontStyle?: "normal" | "italic" },
+): Promise<PDFFont> {
+  const primary = await ctx.getFont(fontFamily, style);
+  const lines = cleanedText.split(/\r\n|[\n\f\r]/);
+  try {
+    for (const line of lines) {
+      primary.widthOfTextAtSize(line, 12);
+    }
+    return primary;
+  } catch (primaryError) {
+    if (!ctx.getFallbackFont) throw primaryError;
+    const fallback = await ctx.getFallbackFont(cleanedText);
+    if (!fallback) throw primaryError;
+    return fallback;
+  }
+}
 
 export function writeWhiteoutMask(page: PDFPage, rect: PdfRect, color: string, opacity: number) {
   page.drawRectangle({
@@ -125,7 +153,7 @@ export async function writeRedaction(
   if (!overlayText) return;
   const cleanText = cleanForPdfEncoding(overlayText);
   if (!cleanText) return;
-  const font = await ctx.getFont("Inter", { bold: true });
+  const font = await resolveEncodableFont(ctx, cleanText, "Inter", { bold: true });
   const fontSize = Math.max(6, Math.min(12, rect.height * 0.42));
   const textWidth = font.widthOfTextAtSize(cleanText, fontSize);
   page.drawText(cleanText, {
@@ -164,7 +192,7 @@ export async function writeText(page: PDFPage, operation: TextOperation, opacity
   // line break starts a new line one font size lower, aligned on its own.
   const lines = operation.text.split(/\r\n|[\n\f\r]/);
   const drawnLines = lines.map(cleanForPdfEncoding);
-  const font = await ctx.getFont(operation.fontFamily, {
+  const font = await resolveEncodableFont(ctx, drawnLines.join("\n"), operation.fontFamily, {
     bold: operation.bold,
     italic: operation.italic,
     fontWeight: operation.fontWeight,
@@ -222,10 +250,10 @@ export async function writeAnnotation(page: PDFPage, operation: AnnotationOperat
   }
 
   if (operation.kind === "callout") {
-    const font = await ctx.getFont("Inter");
     const fontSize = Math.max(7, Math.min(operation.fontSize ?? 12, rect.height * 0.32));
     const cleanText = operation.text ? cleanForPdfEncoding(operation.text) : undefined;
-    if (cleanText) font.widthOfTextAtSize(cleanText, fontSize);
+    const font = cleanText ? await resolveEncodableFont(ctx, cleanText, "Inter") : undefined;
+    if (cleanText && font) font.widthOfTextAtSize(cleanText, fontSize);
     const anchor = operation.anchor ?? { x: rect.x - 48, y: rect.y + rect.height / 2 };
     const elbow = operation.elbow;
     const edge = anchor.x <= rect.x
@@ -259,7 +287,7 @@ export async function writeAnnotation(page: PDFPage, operation: AnnotationOperat
       color: fillColorOrUndefined(operation.fillColor) ?? hexToRgb("#ffffff"),
       opacity: Math.min(opacity, 0.96),
     });
-    if (cleanText) {
+    if (cleanText && font) {
       page.drawText(cleanText, {
         x: rect.x + 7,
         y: rect.y + Math.max(6, rect.height - fontSize - 8),
@@ -274,14 +302,16 @@ export async function writeAnnotation(page: PDFPage, operation: AnnotationOperat
     return;
   }
 
-  const font = await ctx.getFont("Inter");
   const noteSize = Math.min(13, Math.max(8, rect.height * 0.35));
   // Probe encodability before painting anything: if the note text can't be
   // encoded by the resolved font, the operation must fail atomically instead
   // of leaving an empty box baked into the exported page. Probed on the
   // pdf-lib-cleaned text so this doesn't reject inputs (e.g. a tab) the real
   // drawText call below would have handled fine.
-  if (operation.text) font.widthOfTextAtSize(cleanForPdfEncoding(operation.text), noteSize);
+  const font = operation.text
+    ? await resolveEncodableFont(ctx, cleanForPdfEncoding(operation.text), "Inter")
+    : undefined;
+  if (operation.text && font) font.widthOfTextAtSize(cleanForPdfEncoding(operation.text), noteSize);
   page.drawRectangle({
     x: rect.x,
     y: rect.y,
@@ -292,7 +322,7 @@ export async function writeAnnotation(page: PDFPage, operation: AnnotationOperat
     color: hexToRgb("#ffffff"),
     opacity: Math.min(opacity, 0.92),
   });
-  if (operation.text) {
+  if (operation.text && font) {
     page.drawText(operation.text, {
       x: rect.x + 6,
       y: rect.y + Math.max(6, rect.height - 17),
@@ -410,13 +440,17 @@ export async function writeImage(pdf: PDFDocument, page: PDFPage, operation: Ima
 
 export async function writeStamp(page: PDFPage, operation: StampOperation, opacity: number, ctx: WriterContext) {
   const rect = operation.rect;
-  const font = await ctx.getFont("Inter", { bold: true });
+  const labelText = operation.label.toUpperCase();
+  const labelFont = await resolveEncodableFont(ctx, cleanForPdfEncoding(labelText), "Inter", { bold: true });
   const probeSize = Math.min(18, Math.max(9, rect.height * (operation.subline ? 0.28 : 0.32)));
   // Probe encodability before painting anything (atomic skip — see
   // writeAnnotation; also probed on cleaned text for the same reason).
-  font.widthOfTextAtSize(cleanForPdfEncoding(operation.label.toUpperCase()), probeSize);
-  if (operation.subline) {
-    (await ctx.getFont("Inter")).widthOfTextAtSize(cleanForPdfEncoding(operation.subline), probeSize);
+  labelFont.widthOfTextAtSize(cleanForPdfEncoding(labelText), probeSize);
+  const sublineFont = operation.subline
+    ? await resolveEncodableFont(ctx, cleanForPdfEncoding(operation.subline), "Inter")
+    : undefined;
+  if (operation.subline && sublineFont) {
+    sublineFont.widthOfTextAtSize(cleanForPdfEncoding(operation.subline), probeSize);
   }
   page.drawRectangle({
     x: rect.x,
@@ -429,14 +463,13 @@ export async function writeStamp(page: PDFPage, operation: StampOperation, opaci
     opacity: Math.min(opacity, 0.88),
   });
   const labelSize = Math.min(18, Math.max(9, rect.height * (operation.subline ? 0.28 : 0.32)));
-  if (operation.subline) {
-    const sublineFont = await ctx.getFont("Inter");
+  if (operation.subline && sublineFont) {
     const sublineSize = Math.min(11, Math.max(7, rect.height * 0.16));
-    page.drawText(operation.label.toUpperCase(), {
+    page.drawText(labelText, {
       x: rect.x + 8,
       y: rect.y + rect.height * 0.52,
       size: labelSize,
-      font,
+      font: labelFont,
       color: hexToRgb(operation.color),
       maxWidth: Math.max(12, rect.width - 16),
       opacity,
@@ -452,11 +485,11 @@ export async function writeStamp(page: PDFPage, operation: StampOperation, opaci
     });
     return;
   }
-  page.drawText(operation.label.toUpperCase(), {
+  page.drawText(labelText, {
     x: rect.x + 8,
     y: rect.y + Math.max(6, (rect.height - 14) / 2),
     size: labelSize,
-    font,
+    font: labelFont,
     color: hexToRgb(operation.color),
     maxWidth: Math.max(12, rect.width - 16),
     opacity,

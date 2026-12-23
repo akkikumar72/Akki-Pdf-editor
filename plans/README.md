@@ -19,7 +19,7 @@ same way on `akash/speed-prune-invariants`; their rows stay below.
 | 021  | Distributive `EditOperationPatch` type (remove ~33 casts) | P2 | M | prefer after 025–027 | DONE (advisor/font-followups) |
 | 015  | Fix "Rotate view" overlay coordinate desync | P1 | L | — | DONE (fix/active-bugs: Option A — removed view-only rotation; permanent Rotate page kept) |
 | 019  | Page insert/delete/rotate O(page) re-extraction | P1 | M | 022 first or together | DONE (akash/speed-prune-invariants: insert/delete/rotate derive the next text from the current extraction, so they extract no pages; crop still re-extracts) |
-| 016  | Embed a Unicode fallback font for unencodable text | P2 | L | — | TODO (reconciled 2026-07-18: finding verified present, no drift) |
+| 016  | Embed a Unicode fallback font for unencodable text | P2 | L | — | DONE (fix/active-bugs: lazy-loaded Noto Sans Regular OFL-1.1 via `@pdf-lib/fontkit` with glyph-coverage check) |
 | 020  | Bundle splitting + floating-page diet | P2 | M | — | PARTIAL (step 1 done on akash/speed-prune-invariants: landing JS 779 → 74 kB gzip; step 2, on-demand signature fonts, dropped with the signature tool) |
 | 022  | Font-registry eviction (FontFace leak) | P2 | M | — | REJECTED (obsolete: the embedded-font registry was removed with font matching on akash/speed-prune-invariants) |
 | 023  | Keyboard overlay placement (a11y spike) | P2 | M | — | TODO |
