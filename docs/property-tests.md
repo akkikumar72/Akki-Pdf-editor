@@ -125,6 +125,7 @@ Run by Playwright in Chromium, because jsdom has no layout.
 | pdfjs-destroy | f1e7d6b | Every PDF.js document opened for extraction or metadata is destroyed exactly once, whichever page call fails |
 | imported-link suppression | 412a49b | Export strips exactly the source links mirrored as operations and keeps every other one |
 | idb-self-heal | 2925759 | After any mix of forced closes and version changes every save lands, reopening only when needed |
+| encrypted-pdf-rejection | fix/active-bugs | Password-protected and encrypted PDF errors are recognized across PDF.js and pdf-lib without misclassifying unrelated errors |
 
 ## Bugs the properties found
 

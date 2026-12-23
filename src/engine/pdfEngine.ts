@@ -217,12 +217,11 @@ export class PdfEngine {
     return pdfjs;
   }
 
-  async loadDocument(file: File, password?: string): Promise<LoadedPdf> {
+  async loadDocument(file: File): Promise<LoadedPdf> {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const pdfjs = await this.getPdfJs();
     const task = pdfjs.getDocument({
       data: bytes.slice(),
-      password,
       ...PDF_JS_OPTIONS,
     });
     const pdf = await task.promise;

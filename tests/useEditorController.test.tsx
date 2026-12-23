@@ -6,7 +6,7 @@ import type { SavedSession } from "../src/utils/storage";
 
 import { pdfEngine } from "../src/engine/pdfEngine";
 import { exportPipeline } from "../src/engine/exportPipeline";
-import { validatePdfFile } from "../src/utils/fileValidation";
+import { ENCRYPTED_PDF_MESSAGE, validatePdfFile } from "../src/utils/fileValidation";
 import {
   clearSessions,
   deleteSession,
@@ -43,7 +43,8 @@ vi.mock("../src/utils/storage", () => ({
   clearSessions: vi.fn(),
 }));
 
-vi.mock("../src/utils/fileValidation", () => ({
+vi.mock("../src/utils/fileValidation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/utils/fileValidation")>()),
   validatePdfFile: vi.fn(),
 }));
 
@@ -157,11 +158,11 @@ describe("openFile", () => {
     expect(mockedEngine.loadDocument).not.toHaveBeenCalled();
   });
 
-  it("retries with a password when prompted and the PDF is encrypted", async () => {
-    mockedEngine.loadDocument
-      .mockRejectedValueOnce(new Error("Incorrect password"))
-      .mockResolvedValueOnce(makeLoaded());
-    const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("secret");
+  it("fails cleanly without prompting when PDF.js rejects a password-protected PDF", async () => {
+    const pwdErr = new Error("No password given");
+    pwdErr.name = "PasswordException";
+    mockedEngine.loadDocument.mockRejectedValue(pwdErr);
+    const promptSpy = vi.spyOn(window, "prompt");
 
     const { result } = renderHook(() => useEditorController());
     let ok: boolean | undefined;
@@ -169,23 +170,28 @@ describe("openFile", () => {
       ok = await result.current.openFile(makeFile());
     });
 
-    expect(promptSpy).toHaveBeenCalled();
-    // second call uses the entered password (skips validation branch)
-    expect(mockedEngine.loadDocument).toHaveBeenLastCalledWith(expect.any(File), "secret");
-    expect(ok).toBe(true);
+    expect(promptSpy).not.toHaveBeenCalled();
+    expect(mockedEngine.loadDocument).toHaveBeenCalledTimes(1);
+    expect(ok).toBe(false);
+    expect(result.current.status).toBe(ENCRYPTED_PDF_MESSAGE);
   });
 
-  it("does not retry when no password is entered", async () => {
-    mockedEngine.loadDocument.mockRejectedValue(new Error("password required"));
-    vi.spyOn(window, "prompt").mockReturnValue(null);
+  it("fails cleanly when pdf-lib rejects an owner-encrypted PDF during page-size loading", async () => {
+    mockedEngine.loadDocument.mockResolvedValue(makeLoaded());
+    const encErr = new Error("Input document to PDFDocument.load is encrypted");
+    encErr.name = "EncryptedPDFError";
+    mockedEngine.getPageSizes.mockRejectedValue(encErr);
+    const promptSpy = vi.spyOn(window, "prompt");
 
     const { result } = renderHook(() => useEditorController());
     let ok: boolean | undefined;
     await act(async () => {
       ok = await result.current.openFile(makeFile());
     });
+
+    expect(promptSpy).not.toHaveBeenCalled();
     expect(ok).toBe(false);
-    expect(result.current.status).toBe("password required");
+    expect(result.current.status).toBe(ENCRYPTED_PDF_MESSAGE);
   });
 
   it("reports a non-password error", async () => {

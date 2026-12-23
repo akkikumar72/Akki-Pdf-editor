@@ -19,7 +19,7 @@ import type {
   PdfRect,
   TextItem,
 } from "../types/editor";
-import { validatePdfFile } from "../utils/fileValidation";
+import { ENCRYPTED_PDF_MESSAGE, isEncryptedPdfError, validatePdfFile } from "../utils/fileValidation";
 import {
   clearSessions,
   deleteSession,
@@ -159,28 +159,24 @@ export function useEditorController() {
   );
 
   const openFile = useCallback(
-    async (file: File, password?: string): Promise<boolean> => {
-      if (!password) {
-        const validation = await validatePdfFile(file);
-        if (!validation.ok) {
-          setStatus(validation.reason);
-          return false;
-        }
+    async (file: File): Promise<boolean> => {
+      const validation = await validatePdfFile(file);
+      if (!validation.ok) {
+        setStatus(validation.reason);
+        return false;
       }
       setIsBusy(true);
       setStatus(`Opening ${file.name}...`);
       try {
-        const loaded = await (await loadPdfEngine()).loadDocument(file, password);
+        const loaded = await (await loadPdfEngine()).loadDocument(file);
         await loadPdfState(loaded);
         setPageIndex(0);
         setStatus(`${loaded.name} opened · ${loaded.pageCount} pages · local session`);
         return true;
       } catch (error) {
-        if (error instanceof Error && /password/i.test(error.message)) {
-          const passwordValue = window.prompt("This PDF is password protected. Enter password:");
-          if (passwordValue) {
-            return openFile(file, passwordValue);
-          }
+        if (isEncryptedPdfError(error)) {
+          setStatus(ENCRYPTED_PDF_MESSAGE);
+          return false;
         }
         setStatus(error instanceof Error ? error.message : "Could not open PDF.");
         return false;

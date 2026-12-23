@@ -47,13 +47,11 @@ describe("PdfEngine.loadDocument", () => {
     const fakePdf = { numPages: 4, fingerprints: ["abc123", "def"], destroy };
     state.getDocument.mockReturnValue({ promise: Promise.resolve(fakePdf) });
 
-    const result = await engine.loadDocument(fakeFile(), "secret");
+    const result = await engine.loadDocument(fakeFile());
     expect(result).toMatchObject({ name: "doc.pdf", pageCount: 4, fingerprint: "abc123" });
     expect(result.bytes).toBeInstanceOf(Uint8Array);
     expect(state.workerOptions.workerSrc).toBe("worker-src");
     expect(destroy).toHaveBeenCalled();
-    // Password forwarded to getDocument.
-    expect(state.getDocument.mock.calls[0][0]).toMatchObject({ password: "secret" });
   });
 
   it("returns an undefined fingerprint when fingerprints is not an array", async () => {
