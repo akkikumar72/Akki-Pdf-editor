@@ -5,7 +5,12 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { draftFromTarget, resolveLinkDraft } from "../../src/editor/linkTarget";
-import { shiftOperationsForDeletedPage, shiftOperationsForInsertedPage } from "../../src/editor/pageOperations";
+import {
+  movePageIndex,
+  shiftOperationsForDeletedPage,
+  shiftOperationsForInsertedPage,
+  shiftOperationsForMovedPage,
+} from "../../src/editor/pageOperations";
 import { reorderOperations, translateOperation, type LayerDirection } from "../../src/editor/selectionModel";
 import { eraseStrokeByPreparedPath, prepareStrokeEraserPath } from "../../src/editor/strokeEraser";
 import { simplifyStroke, StrokeSampler } from "../../src/editor/strokeSampling";
@@ -425,6 +430,40 @@ describe("INV-21 layer reordering preserves the operation multiset and avoids em
           expect(reorderOperations(reordered, ids, dir)).toBe(reordered);
         }
       }),
+    );
+  });
+});
+
+describe("INV-22 page reordering is a bijection and invertible for overlays and internal links", () => {
+  it("movePageIndex permutes [0, N-1] bijectively and moving from->to then to->from restores every page reference", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 12 }),
+        fc.nat(11),
+        fc.nat(11),
+        fc.array(fc.oneof(operation, pageLinkOperation), { maxLength: 16 }),
+        (pageCount, rawFrom, rawTo, rawOps) => {
+          const from = rawFrom % pageCount;
+          const to = rawTo % pageCount;
+          const mapped = Array.from({ length: pageCount }, (_, index) => movePageIndex(index, from, to));
+          expect(new Set(mapped).size).toBe(pageCount);
+          for (const value of mapped) {
+            expect(value).toBeGreaterThanOrEqual(0);
+            expect(value).toBeLessThan(pageCount);
+          }
+
+          const ops = rawOps.map((item) => {
+            const pageIndex = item.pageIndex % pageCount;
+            if (item.type === "link" && item.target.kind === "page") {
+              return { ...item, pageIndex, target: { kind: "page" as const, pageIndex: item.target.pageIndex % pageCount } };
+            }
+            return { ...item, pageIndex };
+          });
+          const moved = shiftOperationsForMovedPage(ops, from, to);
+          const restored = shiftOperationsForMovedPage(moved, to, from);
+          expect(restored).toEqual(ops);
+        },
+      ),
     );
   });
 });

@@ -37,6 +37,9 @@ type PageRailStubProps = {
   activePage: number;
   pageCount: number;
   onSelect: (index: number) => void;
+  disabled?: boolean;
+  onDuplicatePage?: (index: number) => void;
+  onMovePage?: (fromIndex: number, toIndex: number) => void;
 };
 
 type InspectorStubProps = {
@@ -121,6 +124,8 @@ vi.mock("../src/components/PageRail", () => ({
       <span data-testid="active-page">{props.activePage}</span>
       <span data-testid="page-count">{props.pageCount}</span>
       <button onClick={() => props.onSelect(2)}>select-page</button>
+      <button disabled={props.disabled} onClick={() => props.onDuplicatePage?.(1)}>duplicate-page</button>
+      <button disabled={props.disabled} onClick={() => props.onMovePage?.(2, 0)}>move-page</button>
     </div>
   ),
 }));
@@ -199,6 +204,8 @@ function makeController(overrides: Partial<EditorController> = {}): EditorContro
     deleteCurrentPage: vi.fn(),
     insertPageAfter: vi.fn(),
     rotateCurrentPage: vi.fn(),
+    duplicatePage: vi.fn(),
+    movePage: vi.fn(),
     restoreHistoryEntry: vi.fn(),
     setActiveTool: vi.fn(),
     setScale: vi.fn(),
@@ -425,6 +432,10 @@ describe("EditorRoute - with document", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pages" }));
     fireEvent.click(screen.getByText("select-page"));
     expect(controller.setPageIndex).toHaveBeenCalledWith(2);
+    fireEvent.click(screen.getByText("duplicate-page"));
+    expect(controller.duplicatePage).toHaveBeenCalledWith(1);
+    fireEvent.click(screen.getByText("move-page"));
+    expect(controller.movePage).toHaveBeenCalledWith(2, 0);
 
     fireEvent.click(screen.getByText("canvas-properties"));
     fireEvent.click(screen.getByText("inspector-update"));
@@ -513,6 +524,14 @@ describe("EditorRoute - with document", () => {
     expect(screen.getByTestId("canvas-disabled")).toHaveTextContent("true");
     fireEvent.click(screen.getByText("canvas-properties"));
     expect(screen.queryByTestId("inspector-cmp")).toBeNull();
+  });
+
+  it("disables the page rail's page actions while document bytes are changing", () => {
+    renderRoute(makeController({ isBusy: true }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Pages" }));
+    expect(screen.getByText("duplicate-page")).toBeDisabled();
+    expect(screen.getByText("move-page")).toBeDisabled();
   });
 });
 

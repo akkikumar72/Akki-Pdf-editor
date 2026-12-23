@@ -25,6 +25,8 @@ vi.mock("../src/engine/pdfEngine", () => ({
     insertBlankPage: vi.fn(),
     deletePage: vi.fn(),
     rotatePage: vi.fn(),
+    duplicatePage: vi.fn(),
+    movePage: vi.fn(),
     cropPages: vi.fn(),
     savePdf: vi.fn(),
   },
@@ -110,6 +112,8 @@ beforeEach(() => {
   mockedEngine.insertBlankPage.mockResolvedValue(new Uint8Array([9]));
   mockedEngine.deletePage.mockResolvedValue(new Uint8Array([9]));
   mockedEngine.rotatePage.mockResolvedValue(new Uint8Array([9]));
+  mockedEngine.duplicatePage.mockResolvedValue(new Uint8Array([9]));
+  mockedEngine.movePage.mockResolvedValue(new Uint8Array([9]));
   mockedEngine.cropPages.mockResolvedValue({
     bytes: new Uint8Array([9]),
     cropBounds: [{ pageIndex: 0, rect: { x: 61.2, y: 79.2, width: 306, height: 396 } }],
@@ -1604,6 +1608,128 @@ describe("page operations", () => {
       await result.current.rotateCurrentPage();
     });
     expect(result.current.status).toBe("Could not rotate page.");
+  });
+
+  it("duplicatePage no-ops without a document", async () => {
+    const { result } = renderHook(() => useEditorController());
+    await act(async () => {
+      await result.current.duplicatePage();
+    });
+    expect(mockedEngine.duplicatePage).not.toHaveBeenCalled();
+  });
+
+  it("duplicatePage duplicates a page, copies its overlays, derives sizes/text without re-extracting, and supports undo", async () => {
+    mockedEngine.loadDocument.mockResolvedValue(makeLoaded({ pageCount: 2 }));
+    mockedEngine.getPageSizes.mockResolvedValue([{ width: 612, height: 792 }, { width: 500, height: 700 }]);
+    const { result } = renderHook(() => useEditorController());
+    await openDocument(result);
+    act(() => {
+      result.current.addOperation(textOp({ id: "t0", pageIndex: 0 }));
+    });
+    mockedEngine.extractText.mockClear();
+    mockedEngine.getPageSizes.mockClear();
+    await act(async () => {
+      await result.current.duplicatePage();
+    });
+    expect(mockedEngine.duplicatePage).toHaveBeenCalledWith(expect.any(Uint8Array), 0);
+    expect(result.current.document?.pageCount).toBe(3);
+    expect(result.current.pageIndex).toBe(1);
+    expect(result.current.status).toBe("Page duplicated");
+    expect(result.current.editState.operations.map((op) => op.pageIndex)).toEqual([0, 1]);
+    expect(mockedEngine.extractText).not.toHaveBeenCalled();
+    expect(mockedEngine.getPageSizes).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await result.current.undo();
+    });
+    expect(result.current.document?.pageCount).toBe(2);
+    expect(result.current.pageIndex).toBe(0);
+    expect(result.current.editState.operations.map((op) => op.pageIndex)).toEqual([0]);
+  });
+
+  it("duplicatePage reports Error and non-Error failures", async () => {
+    const { result } = renderHook(() => useEditorController());
+    await openDocument(result);
+    mockedEngine.duplicatePage.mockRejectedValueOnce(new Error("duplicate failed"));
+    await act(async () => {
+      await result.current.duplicatePage(0);
+    });
+    expect(result.current.status).toBe("duplicate failed");
+
+    mockedEngine.duplicatePage.mockRejectedValueOnce("nope");
+    await act(async () => {
+      await result.current.duplicatePage(0);
+    });
+    expect(result.current.status).toBe("Could not duplicate page.");
+  });
+
+  it("movePage no-ops without a document, for same-index moves, and for out-of-range indexes", async () => {
+    const { result } = renderHook(() => useEditorController());
+    await act(async () => {
+      await result.current.movePage(0, 1);
+    });
+    expect(mockedEngine.movePage).not.toHaveBeenCalled();
+
+    await openDocument(result);
+    await act(async () => {
+      await result.current.movePage(0, 0);
+      await result.current.movePage(-1, 1);
+      await result.current.movePage(0, 5);
+      await result.current.movePage(0.5, 1);
+    });
+    expect(mockedEngine.movePage).not.toHaveBeenCalled();
+  });
+
+  it("movePage reorders pages, keeps the active page in view without re-extracting, and supports undo", async () => {
+    mockedEngine.loadDocument.mockResolvedValue(makeLoaded({ pageCount: 2 }));
+    mockedEngine.getPageSizes.mockResolvedValue([{ width: 612, height: 792 }, { width: 500, height: 700 }]);
+    const { result } = renderHook(() => useEditorController());
+    await openDocument(result);
+    act(() => {
+      result.current.addOperation(textOp({ id: "t0", pageIndex: 0 }));
+      result.current.addOperation(textOp({ id: "t1", pageIndex: 1 }));
+    });
+    mockedEngine.extractText.mockClear();
+    mockedEngine.getPageSizes.mockClear();
+    await act(async () => {
+      await result.current.movePage(0, 1);
+    });
+    expect(mockedEngine.movePage).toHaveBeenCalledWith(expect.any(Uint8Array), 0, 1);
+    expect(result.current.pageIndex).toBe(1);
+    expect(result.current.status).toBe("Page moved");
+    expect(result.current.editState.operations.map((op) => [op.id, op.pageIndex])).toEqual([
+      ["t0", 1],
+      ["t1", 0],
+    ]);
+    expect(mockedEngine.extractText).not.toHaveBeenCalled();
+    expect(mockedEngine.getPageSizes).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await result.current.undo();
+    });
+    expect(result.current.pageIndex).toBe(0);
+    expect(result.current.editState.operations.map((op) => [op.id, op.pageIndex])).toEqual([
+      ["t0", 0],
+      ["t1", 1],
+    ]);
+  });
+
+  it("movePage reports Error and non-Error failures", async () => {
+    mockedEngine.loadDocument.mockResolvedValue(makeLoaded({ pageCount: 2 }));
+    mockedEngine.getPageSizes.mockResolvedValue([{ width: 612, height: 792 }, { width: 500, height: 700 }]);
+    const { result } = renderHook(() => useEditorController());
+    await openDocument(result);
+    mockedEngine.movePage.mockRejectedValueOnce(new Error("move failed"));
+    await act(async () => {
+      await result.current.movePage(0, 1);
+    });
+    expect(result.current.status).toBe("move failed");
+
+    mockedEngine.movePage.mockRejectedValueOnce("nope");
+    await act(async () => {
+      await result.current.movePage(0, 1);
+    });
+    expect(result.current.status).toBe("Could not move page.");
   });
 
   it("updateDocumentBytes derives fingerprint from name when fingerprint is missing", async () => {

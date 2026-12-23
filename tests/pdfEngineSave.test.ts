@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFString, decodePDFRawStream } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFString, decodePDFRawStream, degrees } from "pdf-lib";
 import { pdfEngine, PdfEngine } from "../src/engine/pdfEngine";
 import type { EditOperation, LinkOperation } from "../src/types/editor";
 
@@ -1137,6 +1137,104 @@ describe("PdfEngine page operations (pdf-lib only)", () => {
 
     const one = await blankPdfBytes(1);
     await expect(engine.deletePage(one, 0)).rejects.toThrow(/only page/);
+  });
+
+  /** Pages of distinct sizes, each drawing a rectangle whose width identifies it. */
+  async function labelledPages(sizes: Array<[number, number]>) {
+    const pdf = await PDFDocument.create();
+    sizes.forEach((size, label) => {
+      pdf.addPage(size).drawRectangle({ x: 10, y: 10, width: 100 + label, height: 5 });
+    });
+    return new Uint8Array(await pdf.save({ useObjectStreams: false }));
+  }
+
+  async function describePages(bytes: Uint8Array) {
+    const pdf = await PDFDocument.load(bytes);
+    return pdf.getPages().map((page) => {
+      const label = /^(\d+) 0 l$/m.exec(decodePageContentText(pdf, page))?.[1];
+      return { width: page.getWidth(), height: page.getHeight(), label: Number(label) - 100 };
+    });
+  }
+
+  const SIZES: Array<[number, number]> = [[200, 300], [400, 500], [600, 700], [250, 350]];
+
+  it("moves a page forwards or backwards, carrying its size and content with it", async () => {
+    const original = await labelledPages(SIZES);
+    for (const [from, to, order] of [
+      [0, 2, [1, 2, 0, 3]],
+      [3, 0, [3, 0, 1, 2]],
+      [1, 3, [0, 2, 3, 1]],
+      [2, 1, [0, 2, 1, 3]],
+    ] as const) {
+      const pages = await describePages(await engine.movePage(original, from, to));
+      expect(pages).toEqual(order.map((label) => ({ width: SIZES[label][0], height: SIZES[label][1], label })));
+    }
+  });
+
+  it("returns an unchanged copy of the bytes when a page moves onto itself", async () => {
+    const original = await labelledPages(SIZES);
+    const out = await engine.movePage(original, 2, 2);
+    expect(out).toEqual(original);
+    expect(out).not.toBe(original);
+  });
+
+  it("rejects a move from or to a page that does not exist", async () => {
+    const original = await labelledPages(SIZES);
+    for (const [from, to] of [[-1, 0], [0, 4], [4, 0], [0, -1], [1.5, 0], [0, Number.NaN]]) {
+      await expect(engine.movePage(original, from, to)).rejects.toThrow(Error);
+    }
+  });
+
+  it("inserts a copy of a page, with its size, content and rotation, right after it", async () => {
+    const source = await PDFDocument.create();
+    SIZES.slice(0, 3).forEach((size, label) => {
+      source.addPage(size).drawRectangle({ x: 10, y: 10, width: 100 + label, height: 5 });
+    });
+    source.getPage(1).setRotation(degrees(90));
+    const original = new Uint8Array(await source.save({ useObjectStreams: false }));
+
+    const out = await engine.duplicatePage(original, 1);
+    expect(await describePages(out)).toEqual([0, 1, 1, 2].map((label) => ({ width: SIZES[label][0], height: SIZES[label][1], label })));
+    const reloaded = await PDFDocument.load(out);
+    expect(reloaded.getPages().map((page) => page.getRotation().angle)).toEqual([0, 90, 90, 0]);
+
+    const last = await describePages(await engine.duplicatePage(original, 2));
+    expect(last.map((page) => page.label)).toEqual([0, 1, 2, 2]);
+
+    // Real-world PDFs often omit /Annots entirely on pages with no annotations.
+    source.getPage(0).node.delete(PDFName.of("Annots"));
+    const withoutAnnots = new Uint8Array(await source.save({ useObjectStreams: false }));
+    const dupWithoutAnnots = await describePages(await engine.duplicatePage(withoutAnnots, 0));
+    expect(dupWithoutAnnots.map((page) => page.label)).toEqual([0, 0, 1, 2]);
+  });
+
+  it("leaves the source page's links off the duplicate but keeps its other annotations", async () => {
+    const source = await PDFDocument.create();
+    const page = source.addPage([200, 200]);
+    const link = source.context.register(source.context.obj({ Type: "Annot", Subtype: "Link", Rect: [0, 0, 10, 10] }));
+    const note = source.context.register(source.context.obj({ Type: "Annot", Subtype: "Text", Rect: [20, 20, 30, 30] }));
+    const nonDict = source.context.obj(42);
+    page.node.set(PDFName.of("Annots"), source.context.obj([link, note, nonDict]));
+    source.addPage([200, 200]);
+    const original = new Uint8Array(await source.save({ useObjectStreams: false }));
+
+    const reloaded = await PDFDocument.load(await engine.duplicatePage(original, 0));
+    const subtypes = (index: number) =>
+      (reloaded.getPage(index).node.Annots()?.asArray() ?? []).map((entry) => {
+        const looked = reloaded.context.lookup(entry);
+        return looked instanceof PDFDict ? String(looked.get(PDFName.of("Subtype"))) : "non-dict";
+      });
+    expect(reloaded.getPageCount()).toBe(3);
+    expect(subtypes(0)).toEqual(["/Link", "/Text", "non-dict"]);
+    expect(subtypes(1)).toEqual(["/Text", "non-dict"]);
+    expect(subtypes(2)).toEqual([]);
+  });
+
+  it("rejects duplicating a page that does not exist", async () => {
+    const original = await blankPdfBytes(2);
+    for (const index of [-1, 2, 0.5]) {
+      await expect(engine.duplicatePage(original, index)).rejects.toThrow(Error);
+    }
   });
 
   it("accumulates rotation modulo 360", async () => {

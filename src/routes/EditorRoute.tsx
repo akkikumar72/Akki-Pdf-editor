@@ -318,6 +318,9 @@ export function EditorRoute() {
               pdfBytes={document.bytes}
               pageSizes={editor.pageSizes}
               onSelect={editor.setPageIndex}
+              disabled={isBusy}
+              onDuplicatePage={editor.duplicatePage}
+              onMovePage={editor.movePage}
             />
           }
         />

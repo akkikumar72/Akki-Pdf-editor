@@ -546,6 +546,32 @@ select:disabled {
   border-radius: var(--radius-xs);
 }
 
+.thumbnail-item {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.thumbnail-actions {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-xs);
+}
+
+.thumbnail-actions .icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  color: var(--color-muted);
+}
+
+.thumbnail-actions .icon-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: none;
+}
+
 .canvas-workbench {
   position: relative;
   display: grid;

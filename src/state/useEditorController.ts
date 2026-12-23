@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { importedLinkOperation } from "../editor/linkTarget";
 import {
+  duplicatePageSizes,
   extractedContentAfterDelete,
+  extractedContentAfterDuplicate,
   extractedContentAfterInsert,
+  extractedContentAfterMove,
+  movePageIndex,
   remapOperationsForCroppedPages,
+  reorderPageSizes,
   shiftOperationsForDeletedPage,
+  shiftOperationsForDuplicatedPage,
   shiftOperationsForInsertedPage,
+  shiftOperationsForMovedPage,
 } from "../editor/pageOperations";
 import { cloneOperationForPaste, duplicateOperation, LAYER_LABELS, type LayerDirection } from "../editor/selectionModel";
 import { editReducer, getSelectedOperation, getSelectedOperations, initialEditState } from "./editModel";
@@ -540,6 +547,54 @@ export function useEditorController() {
     });
   }, [document, pageIndex, runDocumentMutation, updateDocumentBytes]);
 
+  const duplicatePage = useCallback(async (targetIndex: number = pageIndex) => {
+    if (!document) return;
+    await runDocumentMutation(async () => {
+      try {
+        const bytes = await (await loadPdfEngine()).duplicatePage(document.bytes, targetIndex);
+        // The copy carries the source page's content and boxes, so its text,
+        // links and size are the source's.
+        await updateDocumentBytes(
+          bytes,
+          targetIndex + 1,
+          "Page duplicated",
+          (operations) => shiftOperationsForDuplicatedPage(operations, targetIndex),
+          {
+            content: (content) => extractedContentAfterDuplicate(content, targetIndex),
+            sizes: (sizes) => duplicatePageSizes(sizes, targetIndex),
+          },
+        );
+      } catch (error) {
+        setStatus(error instanceof Error ? error.message : "Could not duplicate page.");
+      }
+    });
+  }, [document, pageIndex, runDocumentMutation, updateDocumentBytes]);
+
+  const movePage = useCallback(async (fromIndex: number, toIndex: number) => {
+    if (!document || fromIndex === toIndex) return;
+    const inRange = (index: number) => Number.isInteger(index) && index >= 0 && index < document.pageCount;
+    if (!inRange(fromIndex) || !inRange(toIndex)) return;
+    await runDocumentMutation(async () => {
+      try {
+        const bytes = await (await loadPdfEngine()).movePage(document.bytes, fromIndex, toIndex);
+        // The page being viewed stays in view: it follows a move of itself,
+        // and keeps its place when another page moves past it.
+        await updateDocumentBytes(
+          bytes,
+          movePageIndex(pageIndex, fromIndex, toIndex),
+          "Page moved",
+          (operations) => shiftOperationsForMovedPage(operations, fromIndex, toIndex),
+          {
+            content: (content) => extractedContentAfterMove(content, fromIndex, toIndex),
+            sizes: (sizes) => reorderPageSizes(sizes, fromIndex, toIndex),
+          },
+        );
+      } catch (error) {
+        setStatus(error instanceof Error ? error.message : "Could not move page.");
+      }
+    });
+  }, [document, pageIndex, runDocumentMutation, updateDocumentBytes]);
+
   const restoreDocumentSnapshot = useCallback(
     async (snapshot: DocumentSnapshot, nextEditState: EditState, statusMessage: string) => {
       /* v8 ignore next -- snapshot restoration is only reached from history entries created while a document is loaded, and returnHome clears that history */
@@ -751,6 +806,8 @@ export function useEditorController() {
     insertPageAfter,
     deleteCurrentPage,
     rotateCurrentPage,
+    duplicatePage,
+    movePage,
     cropPages,
     restoreHistoryEntry,
     runExport,
