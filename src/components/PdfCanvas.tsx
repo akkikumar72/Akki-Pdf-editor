@@ -49,6 +49,7 @@ import { findNearbyTextRunForStyle, groupEditableTextRuns } from "../utils/textR
 import { annotationRectsForClick, annotationRectsForMarquee } from "../utils/textSelection";
 import { viewportRectsOverlap } from "../utils/textMetrics";
 import { safeImageSrc } from "../utils/safeImage";
+import { SCALE_STEP, stepScale } from "../utils/viewport";
 import { FloatingOperationToolbar } from "./FloatingOperationToolbar";
 import { OperationOverlay } from "./OperationOverlay";
 import { ResizeHandles } from "./ResizeHandles";
@@ -85,6 +86,8 @@ type PdfCanvasProps = {
   onCropApply?: (rect: PdfRect, scope: "current" | "all") => void;
   propertiesOpen?: boolean;
   onPropertiesOpen: () => void;
+  /** Ctrl/Cmd+wheel zoom over the document. */
+  onScaleChange?: (updater: (scale: number) => number) => void;
 };
 
 type CropHandle = "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw";
@@ -201,8 +204,10 @@ export function PdfCanvas({
   onCropApply,
   propertiesOpen = false,
   onPropertiesOpen,
+  onScaleChange,
 }: PdfCanvasProps) {
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const pendingImagePoint = useRef<PdfPoint | null>(null);
   const [pendingImage, setPendingImage] = useState<{
     dataUrl: string;
@@ -289,6 +294,21 @@ export function PdfCanvas({
   useEffect(() => {
     if (selectedIds.length > 0) setSelectedSourceTextKey(undefined);
   }, [selectedIds]);
+
+  // React's onWheel is passive, so the browser's own pinch/Ctrl zoom can only
+  // be cancelled from a native non-passive listener.
+  useEffect(() => {
+    const scroll = scrollRef.current;
+    /* v8 ignore next -- the scroll container renders unconditionally */
+    if (!scroll) return;
+    const handleWheel = (event: WheelEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || disabled || !onScaleChange || event.deltaY === 0) return;
+      event.preventDefault();
+      onScaleChange((value) => stepScale(value, event.deltaY < 0 ? SCALE_STEP : -SCALE_STEP));
+    };
+    scroll.addEventListener("wheel", handleWheel, { passive: false });
+    return () => scroll.removeEventListener("wheel", handleWheel);
+  }, [disabled, onScaleChange]);
 
   useEffect(() => {
     if (!cropSelection) return;
@@ -1029,7 +1049,7 @@ export function PdfCanvas({
         )}
       </div>
 
-      <div className="document-scroll">
+      <div ref={scrollRef} className="document-scroll">
         <div
           ref={stageRef}
           className={`page-stage${activeTool === "text" ? " is-text-tool" : ""}${activeTool === "draw" || activeTool === "ink" || activeTool === "freehand-highlight" ? " is-ink-tool" : ""}${activeTool === "erase" ? " is-eraser-tool" : ""}${activeTool === "crop" ? " is-crop-tool" : ""}`}

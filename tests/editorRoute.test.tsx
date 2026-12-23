@@ -50,6 +50,7 @@ type InspectorStubProps = {
 type StatusBarStubProps = {
   documentName: string;
   isBusy: boolean;
+  onSelectPage?: (pageIndex: number) => void;
 };
 
 type PdfCanvasStubProps = {
@@ -68,6 +69,7 @@ type PdfCanvasStubProps = {
   onOperationsTranslate: (ids: string[], dx: number, dy: number) => void;
   onOperationUpdate: (id: string, patch: Partial<EditOperation>) => void;
   onPropertiesOpen: () => void;
+  onScaleChange?: (updater: (scale: number) => number) => void;
 };
 
 const navigateSpy = vi.fn();
@@ -139,6 +141,7 @@ vi.mock("../src/components/StatusBar", () => ({
     <div data-testid="status-bar">
       <span data-testid="doc-name">{props.documentName}</span>
       <span data-testid="status-busy">{String(props.isBusy)}</span>
+      <button onClick={() => props.onSelectPage?.(1)}>status-select-page</button>
     </div>
   ),
 }));
@@ -160,6 +163,7 @@ vi.mock("../src/components/PdfCanvas", () => ({
       <button onClick={() => props.onDraggingChange(2)}>canvas-dragging</button>
       <button onClick={() => props.onOperationUpdate("o", { text: "y" })}>canvas-update</button>
       <button onClick={props.onPropertiesOpen}>canvas-properties</button>
+      <button onClick={() => props.onScaleChange?.((value) => value + 1)}>canvas-scale</button>
     </div>
   ),
 }));
@@ -440,6 +444,11 @@ describe("EditorRoute - with document", () => {
     expect(controller.updateOperation).toHaveBeenCalledWith("o", { text: "y" });
     // onDraggingChange feeds the StatusBar's movingCount state without crashing.
     fireEvent.click(screen.getByText("canvas-dragging"));
+    fireEvent.click(screen.getByText("status-select-page"));
+    expect(controller.setPageIndex).toHaveBeenLastCalledWith(1);
+    fireEvent.click(screen.getByText("canvas-scale"));
+    const scaleUpdater = (controller.setScale as Mock).mock.lastCall?.[0] as (n: number) => number;
+    expect(scaleUpdater(1)).toBe(2);
   });
 
   it("wires the batch add-operations callback through to the controller", () => {
@@ -621,6 +630,110 @@ describe("EditorRoute - history shortcuts", () => {
   });
 });
 
+describe("EditorRoute - viewport shortcuts", () => {
+  function lastScaleUpdater(controller: EditorController) {
+    return (controller.setScale as Mock).mock.lastCall?.[0] as (n: number) => number;
+  }
+
+  it("turns pages with PageUp and PageDown", () => {
+    const controller = makeController({ pageIndex: 1 });
+    renderRoute(controller);
+
+    expect(fireEvent.keyDown(window, { key: "PageUp" })).toBe(false);
+    expect(controller.setPageIndex).toHaveBeenLastCalledWith(0);
+    expect(fireEvent.keyDown(window, { key: "PageDown" })).toBe(false);
+    expect(controller.setPageIndex).toHaveBeenLastCalledWith(2);
+  });
+
+  it("leaves PageUp on the first page and PageDown on the last page to the browser", () => {
+    const first = makeController({ pageIndex: 0 });
+    const view = renderRoute(first);
+    expect(fireEvent.keyDown(window, { key: "PageUp" })).toBe(true);
+    expect(first.setPageIndex).not.toHaveBeenCalled();
+    view.unmount();
+
+    const last = makeController({ pageIndex: 2 });
+    renderRoute(last);
+    expect(fireEvent.keyDown(window, { key: "PageDown" })).toBe(true);
+    expect(last.setPageIndex).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Ctrl", { ctrlKey: true }],
+    ["Cmd", { metaKey: true }],
+    ["Alt", { altKey: true }],
+  ])("ignores %s+PageDown", (_label, modifiers) => {
+    const controller = makeController({ pageIndex: 1 });
+    renderRoute(controller);
+    expect(fireEvent.keyDown(window, { key: "PageDown", ...modifiers })).toBe(true);
+    expect(controller.setPageIndex).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Cmd+=", { key: "=", metaKey: true }, 1.18, 1.28],
+    ["Ctrl+=", { key: "=", ctrlKey: true }, 1.1, 1.2],
+    ["Cmd++", { key: "+", metaKey: true, shiftKey: true }, 2.4, 2.4],
+    ["Ctrl+-", { key: "-", ctrlKey: true }, 1.18, 1.08],
+    ["Cmd+-", { key: "-", metaKey: true }, 0.2, 0.2],
+  ] as const)("zooms with %s", (_label, init, from, to) => {
+    const controller = makeController();
+    renderRoute(controller);
+    expect(fireEvent.keyDown(window, init)).toBe(false);
+    expect(lastScaleUpdater(controller)(from)).toBe(to);
+  });
+
+  it("fits the page with Cmd/Ctrl+0", () => {
+    const viewport = document.createElement("div");
+    viewport.className = "document-scroll";
+    Object.defineProperties(viewport, { clientWidth: { value: 612 }, clientHeight: { value: 1000 } });
+    document.body.appendChild(viewport);
+    try {
+      const controller = makeController();
+      renderRoute(controller);
+      expect(fireEvent.keyDown(window, { key: "0", metaKey: true })).toBe(false);
+      expect(controller.setScale).toHaveBeenLastCalledWith(1);
+      expect(fireEvent.keyDown(window, { key: "0", ctrlKey: true })).toBe(false);
+      expect(controller.setScale).toHaveBeenCalledTimes(2);
+    } finally {
+      viewport.remove();
+    }
+  });
+
+  it("leaves Alt-modified and unmodified zoom keys alone", () => {
+    const controller = makeController();
+    renderRoute(controller);
+    expect(fireEvent.keyDown(window, { key: "=", metaKey: true, altKey: true })).toBe(true);
+    expect(fireEvent.keyDown(window, { key: "-" })).toBe(true);
+    expect(fireEvent.keyDown(window, { key: "0" })).toBe(true);
+    expect(fireEvent.keyDown(window, { key: "1", ctrlKey: true })).toBe(true);
+    expect(controller.setScale).not.toHaveBeenCalled();
+  });
+
+  it("leaves page and zoom keys to editable fields", () => {
+    const controller = makeController({ pageIndex: 1 });
+    renderRoute(controller);
+    const field = document.createElement("input");
+    document.body.appendChild(field);
+    try {
+      expect(fireEvent.keyDown(field, { key: "PageDown" })).toBe(true);
+      expect(fireEvent.keyDown(field, { key: "=", ctrlKey: true })).toBe(true);
+      expect(controller.setPageIndex).not.toHaveBeenCalled();
+      expect(controller.setScale).not.toHaveBeenCalled();
+    } finally {
+      field.remove();
+    }
+  });
+
+  it("ignores page and zoom keys while busy", () => {
+    const controller = makeController({ pageIndex: 1, isBusy: true });
+    renderRoute(controller);
+    expect(fireEvent.keyDown(window, { key: "PageDown" })).toBe(true);
+    expect(fireEvent.keyDown(window, { key: "-", metaKey: true })).toBe(true);
+    expect(controller.setPageIndex).not.toHaveBeenCalled();
+    expect(controller.setScale).not.toHaveBeenCalled();
+  });
+});
+
 it("connects sidebar commands to document history, selection, and navigation", () => {
   const controller = makeController({
     editState: {
@@ -659,7 +772,8 @@ it("fits the document to the available canvas", () => {
     const controller = makeController();
     renderRoute(controller);
     fireEvent.click(screen.getByRole("button", { name: "Fit page from sidebar" }));
-    expect(controller.setScale).toHaveBeenCalledWith(586 / 792);
+    // 586 / 792 = 0.7398..., floored so the page never overflows the viewport.
+    expect(controller.setScale).toHaveBeenCalledWith(0.73);
   } finally {
     viewport.remove();
   }

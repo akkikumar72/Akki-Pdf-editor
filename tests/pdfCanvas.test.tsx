@@ -2541,6 +2541,58 @@ describe("PdfCanvas - keyboard delete", () => {
   });
 });
 
+describe("PdfCanvas - Ctrl/Cmd+wheel zoom", () => {
+  function wheel(target: Element, init: WheelEventInit) {
+    return fireEvent(target, new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init }));
+  }
+
+  it.each([
+    ["Ctrl+wheel up zooms in", { ctrlKey: true, deltaY: -40 }, 1.1],
+    ["Cmd+wheel down zooms out", { metaKey: true, deltaY: 40 }, 0.9],
+  ])("%s", (_label, init, expected) => {
+    const onScaleChange = vi.fn();
+    const { container } = renderCanvas({ onScaleChange });
+    const scroll = container.querySelector(".document-scroll") as HTMLDivElement;
+    expect(wheel(scroll, init)).toBe(false);
+    const updater = onScaleChange.mock.calls[0][0] as (n: number) => number;
+    expect(updater(1)).toBe(expected);
+  });
+
+  it("zooms from a wheel over the page itself", () => {
+    const onScaleChange = vi.fn();
+    const { stage } = renderCanvas({ onScaleChange });
+    expect(wheel(stage, { ctrlKey: true, deltaY: -1 })).toBe(false);
+    expect(onScaleChange).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a plain wheel scroll", { deltaY: 40 }, {}],
+    ["a horizontal Ctrl+wheel", { ctrlKey: true, deltaX: 40, deltaY: 0 }, {}],
+    ["Ctrl+wheel while disabled", { ctrlKey: true, deltaY: 40 }, { disabled: true }],
+  ] as const)("leaves %s to the browser", (_label, init, overrides) => {
+    const onScaleChange = vi.fn();
+    const { container } = renderCanvas({ onScaleChange, ...overrides });
+    const scroll = container.querySelector(".document-scroll") as HTMLDivElement;
+    expect(wheel(scroll, init)).toBe(true);
+    expect(onScaleChange).not.toHaveBeenCalled();
+  });
+
+  it("leaves Ctrl+wheel to the browser without a zoom handler", () => {
+    const { container } = renderCanvas();
+    const scroll = container.querySelector(".document-scroll") as HTMLDivElement;
+    expect(wheel(scroll, { ctrlKey: true, deltaY: 40 })).toBe(true);
+  });
+
+  it("stops listening after unmount", () => {
+    const onScaleChange = vi.fn();
+    const { container, unmount } = renderCanvas({ onScaleChange });
+    const scroll = container.querySelector(".document-scroll") as HTMLDivElement;
+    unmount();
+    wheel(scroll, { ctrlKey: true, deltaY: 40 });
+    expect(onScaleChange).not.toHaveBeenCalled();
+  });
+});
+
 describe("PdfCanvas - effects", () => {
   it("suppresses overlapping text-layer spans for replacement ops", async () => {
     // sourceCoverRect overlapping the whole page so spans (bounded at 0,0,612,792) are hidden

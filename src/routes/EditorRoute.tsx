@@ -10,6 +10,7 @@ import { ToolRibbon } from "../components/ToolRibbon";
 import { createOperationsForTool } from "../editor/operationFactory";
 import { useEditor } from "../state/editorContext";
 import type { EditorTool } from "../types/editor";
+import { clampScale, SCALE_STEP, stepScale } from "../utils/viewport";
 
 export function EditorRoute() {
   const editor = useEditor();
@@ -17,7 +18,8 @@ export function EditorRoute() {
   const [restoreChecked, setRestoreChecked] = useState(false);
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [movingCount, setMovingCount] = useState(0);
-  const { document, editState, isBusy, redo, restoreLatestSession, undo } = editor;
+  const { document, editState, isBusy, pageIndex, pageSizes, redo, restoreLatestSession, setPageIndex, setScale, undo } =
+    editor;
 
   const handleToolChange = (tool: EditorTool) => {
     if (tool === "mark-cross") {
@@ -48,25 +50,21 @@ export function EditorRoute() {
     editor.setActiveTool(tool);
   };
 
-  const fitPage = () => {
-    const size = editor.pageSizes[editor.pageIndex];
+  const fitPage = useCallback(() => {
+    const size = pageSizes[pageIndex];
     const viewport = window.document.querySelector(".document-scroll");
     if (!size || !viewport) return;
     const style = window.getComputedStyle(viewport);
     const horizontalPadding =
       Number(style.paddingLeft.replace("px", "")) + Number(style.paddingRight.replace("px", ""));
     const verticalPadding = Number(style.paddingTop.replace("px", "")) + Number(style.paddingBottom.replace("px", ""));
-    editor.setScale(
-      Math.max(
-        0.2,
-        Math.min(
-          2.4,
-          (viewport.clientWidth - horizontalPadding) / size.width,
-          (viewport.clientHeight - verticalPadding) / size.height,
-        ),
-      ),
+    const fit = Math.min(
+      (viewport.clientWidth - horizontalPadding) / size.width,
+      (viewport.clientHeight - verticalPadding) / size.height,
     );
-  };
+    // Floor before clampScale rounds, so the fitted page never overflows the viewport.
+    setScale(clampScale(Math.floor(fit * 100) / 100));
+  }, [pageIndex, pageSizes, setScale]);
 
   const closeProperties = useCallback(() => {
     setPropertiesOpen(false);
@@ -92,8 +90,11 @@ export function EditorRoute() {
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [closeProperties, propertiesOpen]);
 
+  const zoomIn = () => setScale((value) => stepScale(value, SCALE_STEP));
+  const zoomOut = () => setScale((value) => stepScale(value, -SCALE_STEP));
+
   useEffect(() => {
-    const handleHistoryShortcut = (event: KeyboardEvent) => {
+    const handleShortcut = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !document || isBusy) return;
       const target = event.target;
       if (
@@ -102,6 +103,21 @@ export function EditorRoute() {
           target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])"))
       )
         return;
+
+      const modifier = event.metaKey || event.ctrlKey;
+      if (!modifier && !event.altKey && (event.key === "PageUp" || event.key === "PageDown")) {
+        const next = event.key === "PageUp" ? pageIndex - 1 : pageIndex + 1;
+        if (next < 0 || next >= document.pageCount) return;
+        event.preventDefault();
+        setPageIndex(next);
+        return;
+      }
+      if (modifier && !event.altKey && (event.key === "=" || event.key === "+" || event.key === "-" || event.key === "0")) {
+        event.preventDefault();
+        if (event.key === "0") fitPage();
+        else setScale((value) => stepScale(value, event.key === "-" ? -SCALE_STEP : SCALE_STEP));
+        return;
+      }
 
       const key = event.key.toLowerCase();
       const isUndo = (event.metaKey || event.ctrlKey) && key === "z" && !event.shiftKey;
@@ -114,9 +130,9 @@ export function EditorRoute() {
       void (isUndo ? undo() : redo());
     };
 
-    window.addEventListener("keydown", handleHistoryShortcut);
-    return () => window.removeEventListener("keydown", handleHistoryShortcut);
-  }, [document, editState.future.length, editState.past.length, isBusy, redo, undo]);
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, [document, editState.future.length, editState.past.length, fitPage, isBusy, pageIndex, redo, setPageIndex, setScale, undo]);
 
   useEffect(() => {
     if (document) return;
@@ -166,8 +182,8 @@ export function EditorRoute() {
           onRotatePage={editor.rotateCurrentPage}
           onRestoreHistory={editor.restoreHistoryEntry}
           onUndo={() => void undo()}
-          onZoomIn={() => editor.setScale((value) => Math.min(2.4, value + 0.1))}
-          onZoomOut={() => editor.setScale((value) => Math.max(0.2, value - 0.1))}
+          onZoomIn={zoomIn}
+          onZoomOut={zoomOut}
           scale={editor.scale}
           selectedIds={editState.selectedIds}
         />
@@ -190,8 +206,8 @@ export function EditorRoute() {
           onDeletePage={editor.deleteCurrentPage}
           onRotatePage={editor.rotateCurrentPage}
           onFit={fitPage}
-          onZoomIn={() => editor.setScale((value) => Math.min(2.4, value + 0.1))}
-          onZoomOut={() => editor.setScale((value) => Math.max(0.2, value - 0.1))}
+          onZoomIn={zoomIn}
+          onZoomOut={zoomOut}
           onUndo={() => void undo()}
           onRedo={() => void redo()}
           onRestoreHistory={editor.restoreHistoryEntry}
@@ -237,6 +253,7 @@ export function EditorRoute() {
           scale={editor.scale}
           selectedCount={editState.selectedIds.length}
           status={editor.status}
+          onSelectPage={editor.setPageIndex}
         />
       }
     >
@@ -257,6 +274,7 @@ export function EditorRoute() {
         onCropApply={editor.cropPages}
         propertiesOpen={propertiesOpen}
         onPropertiesOpen={() => setPropertiesOpen(true)}
+        onScaleChange={editor.setScale}
         operations={editor.visibleOperations}
         pageIndex={editor.pageIndex}
         pageSize={editor.pageSizes[editor.pageIndex]}
