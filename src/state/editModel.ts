@@ -1,5 +1,5 @@
 import type { EditOperation, EditOperationPatch, OperationReplacement } from "../types/editor";
-import { translateOperation } from "../editor/selectionModel";
+import { LAYER_LABELS, reorderOperations, translateOperation, type LayerDirection } from "../editor/selectionModel";
 import { createId } from "../utils/ids";
 
 export type DocumentSnapshot = {
@@ -35,6 +35,7 @@ export type EditAction =
   | { type: "add-many"; operations: EditOperation[] }
   | { type: "update"; id: string; patch: EditOperationPatch }
   | { type: "translate"; ids: string[]; dx: number; dy: number }
+  | { type: "reorder"; ids: string[]; direction: LayerDirection }
   | { type: "remove"; id: string }
   | { type: "remove-many"; ids: string[] }
   | { type: "replace-many"; replacements: OperationReplacement[]; label?: string }
@@ -236,6 +237,13 @@ export function editReducer(state: EditState, action: EditAction): EditState {
         `translate:${[...action.ids].sort().join(",")}`,
       );
     }
+    case "reorder":
+      return commit(
+        state,
+        reorderOperations(state.operations, action.ids, action.direction),
+        state.selectedIds,
+        LAYER_LABELS[action.direction],
+      );
     case "remove": {
       const operations = state.operations.filter((operation) => operation.id !== action.id);
       return commit(

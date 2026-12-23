@@ -809,6 +809,238 @@ describe("operation actions", () => {
   });
 });
 
+describe("clipboard, select all and layer order", () => {
+  async function withOps(ops: TextOperation[], pageCount = 1) {
+    mockedEngine.loadDocument.mockResolvedValue(makeLoaded({ pageCount }));
+    mockedEngine.getPageSizes.mockResolvedValue(Array.from({ length: pageCount }, () => sizes[0]));
+    const hook = renderHook(() => useEditorController());
+    await openDocument(hook.result);
+    await act(async () => {
+      hook.result.current.addOperations(ops);
+    });
+    return hook.result;
+  }
+
+  it("copySelected reports nothing to copy without a selection", async () => {
+    const result = await withOps([textOp()]);
+    await act(async () => {
+      result.current.dispatch({ type: "select", ids: [] });
+    });
+    const statusBefore = result.current.status;
+    let copied: boolean | undefined;
+    act(() => {
+      copied = result.current.copySelected();
+    });
+    expect(copied).toBe(false);
+    expect(result.current.status).toBe(statusBefore);
+    let pasted: boolean | undefined;
+    act(() => {
+      pasted = result.current.pasteClipboard();
+    });
+    expect(pasted).toBe(false);
+    expect(result.current.editState.operations).toHaveLength(1);
+  });
+
+  it("copySelected copies one or many selected objects and says so", async () => {
+    const result = await withOps([textOp(), textOp({ id: "text_2" })]);
+    let copied: boolean | undefined;
+    act(() => {
+      result.current.dispatch({ type: "select", ids: ["text_1"] });
+    });
+    act(() => {
+      copied = result.current.copySelected();
+    });
+    expect(copied).toBe(true);
+    expect(result.current.status).toBe("Copied selection");
+
+    act(() => {
+      result.current.dispatch({ type: "select", ids: ["text_1", "text_2"] });
+    });
+    act(() => {
+      copied = result.current.copySelected();
+    });
+    expect(copied).toBe(true);
+    expect(result.current.status).toBe("Copied 2 objects");
+    // Copying alone changes no operations and adds no undo step.
+    expect(result.current.editState.operations).toHaveLength(2);
+  });
+
+  it("pasteClipboard on the copied page fans each paste one step further out", async () => {
+    const result = await withOps([textOp({ rect: { x: 100, y: 200, width: 10, height: 10 } })]);
+    act(() => {
+      result.current.copySelected();
+    });
+    let pasted: boolean | undefined;
+    act(() => {
+      pasted = result.current.pasteClipboard();
+    });
+    expect(pasted).toBe(true);
+    expect(result.current.status).toBe("Pasted selection");
+    act(() => {
+      result.current.pasteClipboard();
+    });
+    const [source, first, second] = result.current.editState.operations;
+    expect(source.rect).toMatchObject({ x: 100, y: 200 });
+    expect(first.rect).toMatchObject({ x: 112, y: 188 });
+    expect(second.rect).toMatchObject({ x: 124, y: 176 });
+    expect(new Set([source.id, first.id, second.id]).size).toBe(3);
+    expect(result.current.editState.selectedIds).toEqual([second.id]);
+    // Each paste is its own undo step.
+    act(() => {
+      void result.current.undo();
+    });
+    expect(result.current.editState.operations).toHaveLength(2);
+  });
+
+  it("pasteClipboard onto another page keeps the exact position on that page", async () => {
+    const result = await withOps([textOp({ rect: { x: 100, y: 200, width: 10, height: 10 } })], 3);
+    act(() => {
+      result.current.copySelected();
+    });
+    act(() => {
+      result.current.setPageIndex(2);
+    });
+    act(() => {
+      result.current.pasteClipboard();
+    });
+    const pasted = result.current.editState.operations[1];
+    expect(result.current.pageIndex).toBe(2);
+    expect(pasted.pageIndex).toBe(2);
+    expect(pasted.rect).toEqual({ x: 100, y: 200, width: 10, height: 10 });
+    expect(result.current.visibleOperations.map((operation) => operation.id)).toEqual([pasted.id]);
+    expect(result.current.editState.selectedIds).toEqual([pasted.id]);
+  });
+
+  it("pasteClipboard keeps a whole pasted group selected", async () => {
+    const result = await withOps([
+      textOp({ rect: { x: 100, y: 200, width: 10, height: 10 } }),
+      textOp({ id: "text_2", rect: { x: 300, y: 400, width: 10, height: 10 } }),
+    ]);
+    act(() => {
+      result.current.dispatch({ type: "select", ids: ["text_1", "text_2"] });
+    });
+    act(() => {
+      result.current.copySelected();
+    });
+    act(() => {
+      result.current.pasteClipboard();
+    });
+    const pastedIds = result.current.editState.operations.slice(2).map((operation) => operation.id);
+    expect(pastedIds).toHaveLength(2);
+    expect(result.current.editState.selectedIds).toEqual(pastedIds);
+    expect(result.current.status).toBe("Pasted 2 objects");
+  });
+
+  it("pastes what was copied even after the source changes or is deleted", async () => {
+    const result = await withOps([textOp({ text: "original", rect: { x: 100, y: 200, width: 10, height: 10 } })]);
+    act(() => {
+      result.current.copySelected();
+    });
+    act(() => {
+      result.current.updateOperation("text_1", { text: "edited" });
+    });
+    act(() => {
+      result.current.removeOperation("text_1");
+    });
+    act(() => {
+      result.current.pasteClipboard();
+    });
+    expect(result.current.editState.operations).toHaveLength(1);
+    expect((result.current.editState.operations[0] as TextOperation).text).toBe("original");
+  });
+
+  it.each([
+    ["returnHome", async (current: ReturnType<typeof useEditorController>) => current.returnHome()],
+    ["openBlank", async (current: ReturnType<typeof useEditorController>) => void (await current.openBlank())],
+    ["openFile", async (current: ReturnType<typeof useEditorController>) => void (await current.openFile(makeFile("next.pdf")))],
+  ])("clears the clipboard on %s, since copied positions belong to the old document", async (_label, leave) => {
+    const result = await withOps([textOp()]);
+    act(() => {
+      result.current.copySelected();
+    });
+    await act(async () => {
+      await leave(result.current);
+    });
+    let pasted: boolean | undefined;
+    act(() => {
+      pasted = result.current.pasteClipboard();
+    });
+    expect(pasted).toBe(false);
+    expect(result.current.editState.operations).toHaveLength(0);
+  });
+
+  it("selectAllOnPage selects every object on the current page only", async () => {
+    const result = await withOps(
+      [textOp(), textOp({ id: "text_2", pageIndex: 1 }), textOp({ id: "text_3" })],
+      2,
+    );
+    act(() => {
+      result.current.dispatch({ type: "select", ids: [] });
+    });
+    act(() => {
+      result.current.selectAllOnPage();
+    });
+    expect(result.current.editState.selectedIds).toEqual(["text_1", "text_3"]);
+    expect(result.current.status).toBe("Selected 2 objects");
+
+    act(() => {
+      result.current.setPageIndex(1);
+    });
+    act(() => {
+      result.current.selectAllOnPage();
+    });
+    expect(result.current.editState.selectedIds).toEqual(["text_2"]);
+    expect(result.current.status).toBe("Selected 1 object");
+  });
+
+  it("selectAllOnPage leaves the selection and status alone on an empty page", async () => {
+    const result = await withOps([textOp()], 2);
+    act(() => {
+      result.current.setPageIndex(1);
+    });
+    const statusBefore = result.current.status;
+    act(() => {
+      result.current.selectAllOnPage();
+    });
+    expect(result.current.editState.selectedIds).toEqual(["text_1"]);
+    expect(result.current.status).toBe(statusBefore);
+  });
+
+  it("reorderSelected does nothing without a selection", async () => {
+    const result = await withOps([textOp(), textOp({ id: "text_2" })]);
+    act(() => {
+      result.current.dispatch({ type: "select", ids: [] });
+    });
+    const before = result.current.editState;
+    const statusBefore = result.current.status;
+    act(() => {
+      result.current.reorderSelected("front");
+    });
+    expect(result.current.editState).toBe(before);
+    expect(result.current.status).toBe(statusBefore);
+  });
+
+  it("reorderSelected moves the selection in paint order and reports the action", async () => {
+    const result = await withOps([textOp(), textOp({ id: "text_2" }), textOp({ id: "text_3" })]);
+    act(() => {
+      result.current.dispatch({ type: "select", ids: ["text_1"] });
+    });
+    const pastBefore = result.current.editState.past.length;
+    act(() => {
+      result.current.reorderSelected("front");
+    });
+    expect(result.current.editState.operations.map((operation) => operation.id)).toEqual(["text_2", "text_3", "text_1"]);
+    expect(result.current.editState.selectedIds).toEqual(["text_1"]);
+    expect(result.current.editState.past).toHaveLength(pastBefore + 1);
+    expect(result.current.status).toBe("Bring to front");
+    act(() => {
+      result.current.reorderSelected("backward");
+    });
+    expect(result.current.editState.operations.map((operation) => operation.id)).toEqual(["text_2", "text_1", "text_3"]);
+    expect(result.current.status).toBe("Send backward");
+  });
+});
+
 describe("page operations", () => {
   it("no-ops undo, redo, and an unknown history restore when no checkpoint exists", async () => {
     const { result } = renderHook(() => useEditorController());

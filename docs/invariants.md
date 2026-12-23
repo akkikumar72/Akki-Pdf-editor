@@ -38,6 +38,7 @@ How each one is established:
 | INV-15 | The eraser removes exactly the ink it touches | Property (precision limit stated) |
 | INV-16 | Snapping moves a box ≤ tolerance and never resizes it | Proof + property |
 | INV-20 | Stamp dates parse back; export file names are safe | Property |
+| INV-21 | Layer reordering preserves the operation multiset and returns the same array on no-op | Property |
 | EQ-1 | The indexed superseded-run filter equals the original scan | Proof sketch, bucket bound by Z3 + property |
 | EQ-5 | Text derived after a page edit equals re-extracting the new bytes | Property with real PDF.js |
 | EQ-6 | Skipping already-loaded fonts' operator lists extracts the same content | Property with real PDF.js |
@@ -203,6 +204,12 @@ an edge, `delta = line − edge`, so that edge lands exactly on the guide.
 
 Property only: a time-stamped stamp date parses back to the same minute. `safeBaseName` only emits
 `[A-Za-z0-9_-]` and never an empty name.
+
+### INV-21 Layer reordering
+
+Property only: `reorderOperations` always returns a permutation of the exact same operation
+references, is idempotent for `front` and `back`, and returns the input array reference whenever
+no operation changes position so `editReducer` never records an empty undo step.
 
 ## Equivalence of the optimised hot paths
 

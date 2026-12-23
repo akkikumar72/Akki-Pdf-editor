@@ -8,9 +8,18 @@ import { PdfCanvas } from "../components/PdfCanvas";
 import { StatusBar } from "../components/StatusBar";
 import { ToolRibbon } from "../components/ToolRibbon";
 import { createOperationsForTool } from "../editor/operationFactory";
+import { clampNudgeDelta } from "../editor/selectionModel";
 import { useEditor } from "../state/editorContext";
 import type { EditorTool } from "../types/editor";
 import { clampScale, SCALE_STEP, stepScale } from "../utils/viewport";
+
+// PDF y grows upward, so ArrowUp is +y.
+const NUDGE_DIRECTIONS: Partial<Record<string, { x: number; y: number }>> = {
+  ArrowUp: { x: 0, y: 1 },
+  ArrowDown: { x: 0, y: -1 },
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
+};
 
 export function EditorRoute() {
   const editor = useEditor();
@@ -18,8 +27,25 @@ export function EditorRoute() {
   const [restoreChecked, setRestoreChecked] = useState(false);
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [movingCount, setMovingCount] = useState(0);
-  const { document, editState, isBusy, pageIndex, pageSizes, redo, restoreLatestSession, setPageIndex, setScale, undo } =
-    editor;
+  const {
+    copySelected,
+    document,
+    duplicateSelected,
+    editState,
+    isBusy,
+    pageIndex,
+    pageSizes,
+    pasteClipboard,
+    redo,
+    reorderSelected,
+    restoreLatestSession,
+    selectAllOnPage,
+    setPageIndex,
+    setScale,
+    translateOperations,
+    undo,
+    visibleOperations,
+  } = editor;
 
   const handleToolChange = (tool: EditorTool) => {
     if (tool === "mark-cross") {
@@ -119,7 +145,57 @@ export function EditorRoute() {
         return;
       }
 
+      const hasSelection = editState.selectedIds.length > 0;
+      if (modifier && !event.altKey && (event.key === "]" || event.key === "}" || event.key === "[" || event.key === "{")) {
+        if (!hasSelection) return;
+        event.preventDefault();
+        const forward = event.key === "]" || event.key === "}";
+        reorderSelected(forward ? (event.shiftKey ? "front" : "forward") : event.shiftKey ? "back" : "backward");
+        return;
+      }
+
       const key = event.key.toLowerCase();
+      if (modifier && !event.altKey && !event.shiftKey) {
+        if (key === "a") {
+          event.preventDefault();
+          selectAllOnPage();
+          return;
+        }
+        if (key === "d") {
+          if (!hasSelection) return;
+          event.preventDefault();
+          duplicateSelected();
+          return;
+        }
+        if (key === "c") {
+          // Selected page text keeps the browser's own copy.
+          if (!hasSelection || window.getSelection()?.toString()) return;
+          event.preventDefault();
+          copySelected();
+          return;
+        }
+        if (key === "v") {
+          if (pasteClipboard()) event.preventDefault();
+          return;
+        }
+      }
+
+      const nudge = NUDGE_DIRECTIONS[event.key];
+      if (nudge && !modifier && !event.altKey) {
+        // Focused controls (crop and callout handles, toolbar buttons) keep their own arrows.
+        if (target instanceof HTMLElement && target.closest("button")) return;
+        const size = pageSizes[pageIndex];
+        const selected = new Set(editState.selectedIds);
+        const moving = visibleOperations.filter((operation) => selected.has(operation.id));
+        if (!size || moving.length === 0) return;
+        const step = event.shiftKey ? 10 : 1;
+        const { dx, dy } = clampNudgeDelta(moving, nudge.x * step, nudge.y * step, size.width, size.height);
+        if (dx === 0 && dy === 0) return;
+        event.preventDefault();
+        translateOperations(moving.map((operation) => operation.id), dx, dy);
+        return;
+      }
+
       const isUndo = (event.metaKey || event.ctrlKey) && key === "z" && !event.shiftKey;
       const isRedo =
         ((event.metaKey || event.ctrlKey) && key === "z" && event.shiftKey) || (event.ctrlKey && key === "y");
@@ -132,7 +208,27 @@ export function EditorRoute() {
 
     window.addEventListener("keydown", handleShortcut);
     return () => window.removeEventListener("keydown", handleShortcut);
-  }, [document, editState.future.length, editState.past.length, fitPage, isBusy, pageIndex, redo, setPageIndex, setScale, undo]);
+  }, [
+    copySelected,
+    document,
+    duplicateSelected,
+    editState.future.length,
+    editState.past.length,
+    editState.selectedIds,
+    fitPage,
+    isBusy,
+    pageIndex,
+    pageSizes,
+    pasteClipboard,
+    redo,
+    reorderSelected,
+    selectAllOnPage,
+    setPageIndex,
+    setScale,
+    translateOperations,
+    undo,
+    visibleOperations,
+  ]);
 
   useEffect(() => {
     if (document) return;
@@ -238,6 +334,7 @@ export function EditorRoute() {
             onClose={closeProperties}
             onExport={editor.runExport}
             onRemoveSelected={editor.removeSelected}
+            onReorderSelected={reorderSelected}
             onUpdate={editor.updateOperation}
           />
         ) : undefined

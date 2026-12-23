@@ -6,7 +6,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { draftFromTarget, resolveLinkDraft } from "../../src/editor/linkTarget";
 import { shiftOperationsForDeletedPage, shiftOperationsForInsertedPage } from "../../src/editor/pageOperations";
-import { translateOperation } from "../../src/editor/selectionModel";
+import { reorderOperations, translateOperation, type LayerDirection } from "../../src/editor/selectionModel";
 import { eraseStrokeByPreparedPath, prepareStrokeEraserPath } from "../../src/editor/strokeEraser";
 import { simplifyStroke, StrokeSampler } from "../../src/editor/strokeSampling";
 import { editReducer, initialEditState, type EditAction, type EditState } from "../../src/state/editModel";
@@ -405,6 +405,27 @@ describe("INV-20 stamp dates and file names", () => {
     fc.assert(fc.property(fc.string(), (name) => {
       expect(safeBaseName(name)).toMatch(/^[a-z0-9_-]+$/i);
     }));
+  });
+});
+
+describe("INV-21 layer reordering preserves the operation multiset and avoids empty undo steps", () => {
+  const direction = fc.constantFrom<LayerDirection>("forward", "backward", "front", "back");
+
+  it("preserves exact operation references, is idempotent for front/back, and returns the same array when nothing moves", () => {
+    fc.assert(
+      fc.property(operations(10), fc.subarray([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), direction, (ops, indices, dir) => {
+        const ids = indices.map((index) => ops[index]?.id).filter((id): id is string => Boolean(id));
+        const reordered = reorderOperations(ops, ids, dir);
+        expect(reordered).toHaveLength(ops.length);
+        expect(new Set(reordered)).toEqual(new Set(ops));
+        if (reordered.every((item, index) => item === ops[index])) {
+          expect(reordered).toBe(ops);
+        }
+        if (dir === "front" || dir === "back") {
+          expect(reorderOperations(reordered, ids, dir)).toBe(reordered);
+        }
+      }),
+    );
   });
 });
 

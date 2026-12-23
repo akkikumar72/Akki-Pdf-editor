@@ -39,6 +39,7 @@ function renderInspector(
     pageCount: number;
     pageTextItems: TextItem[];
     selectedCount: number;
+    onReorderSelected: (direction: "forward" | "backward" | "front" | "back") => void;
   }> = {},
 ) {
   const onDuplicateSelected = vi.fn();
@@ -56,6 +57,7 @@ function renderInspector(
       onClose={opts.onClose}
       onExport={onExport}
       onRemoveSelected={onRemoveSelected}
+      onReorderSelected={opts.onReorderSelected}
       onUpdate={onUpdate}
     />,
   );
@@ -78,6 +80,43 @@ describe("Inspector", () => {
     renderInspector(undefined, { onClose });
     fireEvent.click(screen.getByRole("button", { name: "Close properties" }));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  describe("layer order", () => {
+    it.each([
+      ["Bring forward", "forward"],
+      ["Send backward", "backward"],
+      ["Bring to front", "front"],
+      ["Send to back", "back"],
+    ] as const)("%s moves the selection %s", (label, direction) => {
+      const onReorderSelected = vi.fn();
+      renderInspector(baseText(), { onReorderSelected });
+      const group = screen.getByRole("group", { name: "Layer order" });
+      fireEvent.click(within(group).getByRole("button", { name: label }));
+      expect(onReorderSelected).toHaveBeenCalledExactlyOnceWith(direction);
+    });
+
+    it("offers layer order for a multi-selection too", () => {
+      const onReorderSelected = vi.fn();
+      renderInspector(baseText(), { selectedCount: 3, onReorderSelected });
+      fireEvent.click(screen.getByRole("button", { name: "Bring to front" }));
+      expect(onReorderSelected).toHaveBeenCalledExactlyOnceWith("front");
+    });
+
+    it("shows each control's keyboard shortcut in its tooltip", () => {
+      renderInspector(baseText(), { onReorderSelected: vi.fn() });
+      expect(screen.getByRole("button", { name: "Bring forward" })).toHaveAttribute("title", "Bring forward (Cmd/Ctrl+])");
+      expect(screen.getByRole("button", { name: "Send to back" })).toHaveAttribute("title", "Send to back (Cmd/Ctrl+Shift+[)");
+    });
+
+    it("is hidden without a selection or without a reorder handler", () => {
+      const view = renderInspector(undefined, { onReorderSelected: vi.fn() });
+      expect(screen.queryByRole("group", { name: "Layer order" })).not.toBeInTheDocument();
+      view.unmount();
+      renderInspector(baseText());
+      expect(screen.queryByRole("group", { name: "Layer order" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Bring forward" })).not.toBeInTheDocument();
+    });
   });
 
   describe("multi-selection", () => {

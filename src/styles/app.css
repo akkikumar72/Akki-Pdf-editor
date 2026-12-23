@@ -2098,6 +2098,25 @@ select:disabled {
   white-space: nowrap;
 }
 
+.layer-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-xs);
+}
+
+.layer-actions .icon-button {
+  width: 100%;
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-sm);
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+.layer-actions svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
 .group-actions button svg {
   width: 0.95rem;
   height: 0.95rem;

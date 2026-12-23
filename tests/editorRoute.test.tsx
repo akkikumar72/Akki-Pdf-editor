@@ -45,6 +45,7 @@ type InspectorStubProps = {
   onUpdate: (id: string, patch: Partial<EditOperation>) => void;
   onExport: () => void;
   onClose?: () => void;
+  onReorderSelected?: (direction: "forward" | "backward" | "front" | "back") => void;
 };
 
 type StatusBarStubProps = {
@@ -132,6 +133,7 @@ vi.mock("../src/components/Inspector", () => ({
       <button onClick={() => props.onUpdate("id-1", { text: "x" })}>inspector-update</button>
       <button onClick={props.onExport}>inspector-export</button>
       <button onClick={props.onClose}>close-properties</button>
+      <button onClick={() => props.onReorderSelected?.("front")}>inspector-reorder</button>
     </div>
   ),
 }));
@@ -209,6 +211,10 @@ function makeController(overrides: Partial<EditorController> = {}): EditorContro
     replaceOperations: vi.fn(),
     translateOperations: vi.fn(),
     duplicateSelected: vi.fn(),
+    copySelected: vi.fn(() => true),
+    pasteClipboard: vi.fn(() => true),
+    selectAllOnPage: vi.fn(),
+    reorderSelected: vi.fn(),
     updateOperation: vi.fn(),
     undo: vi.fn(async () => undefined),
     redo: vi.fn(async () => undefined),
@@ -731,6 +737,282 @@ describe("EditorRoute - viewport shortcuts", () => {
     expect(fireEvent.keyDown(window, { key: "-", metaKey: true })).toBe(true);
     expect(controller.setPageIndex).not.toHaveBeenCalled();
     expect(controller.setScale).not.toHaveBeenCalled();
+  });
+});
+
+describe("EditorRoute - object shortcuts", () => {
+  const SELECTED: EditOperation = {
+    id: "sel",
+    type: "whiteout",
+    pageIndex: 0,
+    rect: { x: 100, y: 200, width: 50, height: 40 },
+    color: "#ffffff",
+    createdAt: 1,
+  };
+
+  function withSelection(overrides: Partial<EditorController> = {}, operations: EditOperation[] = [SELECTED]) {
+    return makeController({
+      editState: { past: [], future: [], operations, selectedIds: operations.map((operation) => operation.id) },
+      visibleOperations: operations.filter((operation) => operation.pageIndex === 0),
+      ...overrides,
+    });
+  }
+
+  afterEach(() => {
+    window.getSelection()?.removeAllRanges();
+  });
+
+  it.each([
+    ["Cmd", { metaKey: true }],
+    ["Ctrl", { ctrlKey: true }],
+  ])("%s+A selects every object on the page", (_label, modifier) => {
+    const controller = makeController();
+    renderRoute(controller);
+    expect(fireEvent.keyDown(window, { key: "a", ...modifier })).toBe(false);
+    expect(controller.selectAllOnPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves Shift- or Alt-modified letter shortcuts to the browser", () => {
+    const controller = withSelection();
+    renderRoute(controller);
+    expect(fireEvent.keyDown(window, { key: "A", metaKey: true, shiftKey: true })).toBe(true);
+    expect(fireEvent.keyDown(window, { key: "d", ctrlKey: true, altKey: true })).toBe(true);
+    expect(fireEvent.keyDown(window, { key: "a" })).toBe(true);
+    expect(controller.selectAllOnPage).not.toHaveBeenCalled();
+    expect(controller.duplicateSelected).not.toHaveBeenCalled();
+  });
+
+  it("Cmd/Ctrl+D duplicates the selection instead of bookmarking the page", () => {
+    const controller = withSelection();
+    renderRoute(controller);
+    expect(fireEvent.keyDown(window, { key: "d", metaKey: true })).toBe(false);
+    expect(fireEvent.keyDown(window, { key: "D", ctrlKey: true })).toBe(false);
+    expect(controller.duplicateSelected).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves Cmd/Ctrl+D to the browser when nothing is selected", () => {
+    const controller = makeController();
+    renderRoute(controller);
+    expect(fireEvent.keyDown(window, { key: "d", metaKey: true })).toBe(true);
+    expect(controller.duplicateSelected).not.toHaveBeenCalled();
+  });
+
+  it("Cmd/Ctrl+C copies the selected objects", () => {
+    const controller = withSelection();
+    renderRoute(controller);
+    expect(fireEvent.keyDown(window, { key: "c", metaKey: true })).toBe(false);
+    expect(fireEvent.keyDown(window, { key: "c", ctrlKey: true })).toBe(false);
+    expect(controller.copySelected).toHaveBeenCalledTimes(2);
+  });
+
+  it("copies objects when the browser reports no selection object at all", () => {
+    const controller = withSelection();
+    renderRoute(controller);
+    const spy = vi.spyOn(window, "getSelection").mockReturnValue(null);
+    try {
+      expect(fireEvent.keyDown(window, { key: "c", metaKey: true })).toBe(false);
+      expect(controller.copySelected).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("leaves Cmd/Ctrl+C to the browser when page text is highlighted", () => {
+    const controller = withSelection();
+    renderRoute(controller);
+    const text = document.createElement("p");
+    text.textContent = "Invoice total";
+    document.body.appendChild(text);
+    try {
+      window.getSelection()?.selectAllChildren(text);
+      expect(fireEvent.keyDown(window, { key: "c", metaKey: true })).toBe(true);
+      expect(controller.copySelected).not.toHaveBeenCalled();
+    } finally {
+      text.remove();
+    }
+  });
+
+  it("leaves Cmd/Ctrl+C to the browser when nothing is selected", () => {
+    const controller = makeController();
+    renderRoute(controller);
+    expect(fireEvent.keyDown(window, { key: "c", metaKey: true })).toBe(true);
+    expect(controller.copySelected).not.toHaveBeenCalled();
+  });
+
+  it("Cmd/Ctrl+V pastes copied objects", () => {
+    const controller = makeController();
+    renderRoute(controller);
+    expect(fireEvent.keyDown(window, { key: "v", metaKey: true })).toBe(false);
+    expect(fireEvent.keyDown(window, { key: "v", ctrlKey: true })).toBe(false);
+    expect(controller.pasteClipboard).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves Cmd/Ctrl+V to the browser when nothing was copied", () => {
+    const controller = makeController({ pasteClipboard: vi.fn(() => false) });
+    renderRoute(controller);
+    expect(fireEvent.keyDown(window, { key: "v", metaKey: true })).toBe(true);
+    expect(controller.pasteClipboard).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves copy and paste to text fields", () => {
+    const controller = withSelection();
+    renderRoute(controller);
+    const field = document.createElement("input");
+    document.body.appendChild(field);
+    try {
+      expect(fireEvent.keyDown(field, { key: "c", metaKey: true })).toBe(true);
+      expect(fireEvent.keyDown(field, { key: "v", metaKey: true })).toBe(true);
+      expect(fireEvent.keyDown(field, { key: "a", metaKey: true })).toBe(true);
+      expect(controller.copySelected).not.toHaveBeenCalled();
+      expect(controller.pasteClipboard).not.toHaveBeenCalled();
+      expect(controller.selectAllOnPage).not.toHaveBeenCalled();
+    } finally {
+      field.remove();
+    }
+  });
+
+  it.each([
+    ["Cmd+]", { key: "]", metaKey: true }, "forward"],
+    ["Ctrl+[", { key: "[", ctrlKey: true }, "backward"],
+    ["Cmd+Shift+] (reported as })", { key: "}", metaKey: true, shiftKey: true }, "front"],
+    ["Ctrl+Shift+[ (reported as {)", { key: "{", ctrlKey: true, shiftKey: true }, "back"],
+    ["Cmd+Shift+] (reported as ])", { key: "]", metaKey: true, shiftKey: true }, "front"],
+    ["Ctrl+Shift+[ (reported as [)", { key: "[", ctrlKey: true, shiftKey: true }, "back"],
+  ] as const)("%s changes layer order %s", (_label, init, direction) => {
+    const controller = withSelection();
+    renderRoute(controller);
+    expect(fireEvent.keyDown(window, init)).toBe(false);
+    expect(controller.reorderSelected).toHaveBeenCalledExactlyOnceWith(direction);
+  });
+
+  it("leaves layer shortcuts alone without a selection, without a modifier, or with Alt", () => {
+    const empty = makeController();
+    const view = renderRoute(empty);
+    expect(fireEvent.keyDown(window, { key: "]", metaKey: true })).toBe(true);
+    expect(empty.reorderSelected).not.toHaveBeenCalled();
+    view.unmount();
+
+    const selected = withSelection();
+    renderRoute(selected);
+    expect(fireEvent.keyDown(window, { key: "]" })).toBe(true);
+    expect(fireEvent.keyDown(window, { key: "[", ctrlKey: true, altKey: true })).toBe(true);
+    expect(selected.reorderSelected).not.toHaveBeenCalled();
+  });
+
+  it("passes the layer-order handler to the properties panel", () => {
+    const controller = withSelection();
+    renderRoute(controller);
+    fireEvent.click(screen.getByRole("button", { name: "Open selected properties" }));
+    fireEvent.click(screen.getByRole("button", { name: "inspector-reorder" }));
+    expect(controller.reorderSelected).toHaveBeenCalledExactlyOnceWith("front");
+  });
+
+  it.each([
+    ["ArrowUp", {}, 0, 1],
+    ["ArrowDown", {}, 0, -1],
+    ["ArrowLeft", {}, -1, 0],
+    ["ArrowRight", {}, 1, 0],
+    ["ArrowUp", { shiftKey: true }, 0, 10],
+    ["ArrowLeft", { shiftKey: true }, -10, 0],
+  ] as const)("%s nudges the selection by (%s) in PDF space, where up is +y", (key, extra, dx, dy) => {
+    const controller = withSelection();
+    renderRoute(controller);
+    expect(fireEvent.keyDown(window, { key, ...extra })).toBe(false);
+    expect(controller.translateOperations).toHaveBeenCalledExactlyOnceWith(["sel"], dx, dy);
+  });
+
+  it("moves only the selected objects on the current page", () => {
+    const unselected: EditOperation = { ...SELECTED, id: "free" };
+    const offPage: EditOperation = { ...SELECTED, id: "elsewhere", pageIndex: 1 };
+    const controller = makeController({
+      editState: { past: [], future: [], operations: [SELECTED, unselected, offPage], selectedIds: ["sel", "elsewhere"] },
+      visibleOperations: [SELECTED, unselected],
+    });
+    renderRoute(controller);
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(controller.translateOperations).toHaveBeenCalledExactlyOnceWith(["sel"], 1, 0);
+  });
+
+  it("shortens a nudge at the page edge and leaves the key alone once flush", () => {
+    const nearTop: EditOperation = { ...SELECTED, rect: { x: 0, y: 746, width: 50, height: 40 } };
+    const controller = withSelection({}, [nearTop]);
+    renderRoute(controller);
+    // 792 - 786 = 6pt of room above.
+    expect(fireEvent.keyDown(window, { key: "ArrowUp", shiftKey: true })).toBe(false);
+    expect(controller.translateOperations).toHaveBeenCalledExactlyOnceWith(["sel"], 0, 6);
+    // Already against the left edge: nothing to move, so the browser keeps the key.
+    expect(fireEvent.keyDown(window, { key: "ArrowLeft" })).toBe(true);
+    expect(controller.translateOperations).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves arrows to focused buttons and editable fields", () => {
+    const controller = withSelection();
+    renderRoute(controller);
+    const handle = document.createElement("button");
+    const icon = document.createElement("span");
+    handle.appendChild(icon);
+    const field = document.createElement("textarea");
+    document.body.append(handle, field);
+    try {
+      expect(fireEvent.keyDown(handle, { key: "ArrowUp" })).toBe(true);
+      expect(fireEvent.keyDown(icon, { key: "ArrowUp" })).toBe(true);
+      expect(fireEvent.keyDown(field, { key: "ArrowLeft" })).toBe(true);
+      expect(controller.translateOperations).not.toHaveBeenCalled();
+    } finally {
+      handle.remove();
+      field.remove();
+    }
+  });
+
+  it("nudges when focus sits on a non-button element such as the page stage", () => {
+    const controller = withSelection();
+    renderRoute(controller);
+    const stage = document.createElement("div");
+    stage.tabIndex = -1;
+    document.body.appendChild(stage);
+    try {
+      expect(fireEvent.keyDown(stage, { key: "ArrowDown" })).toBe(false);
+      expect(controller.translateOperations).toHaveBeenCalledExactlyOnceWith(["sel"], 0, -1);
+    } finally {
+      stage.remove();
+    }
+  });
+
+  it("leaves arrows to the browser with nothing to move on this page", () => {
+    const noSelection = makeController({ visibleOperations: [SELECTED] });
+    const view = renderRoute(noSelection);
+    expect(fireEvent.keyDown(window, { key: "ArrowUp" })).toBe(true);
+    expect(noSelection.translateOperations).not.toHaveBeenCalled();
+    view.unmount();
+
+    const otherPage = withSelection({ visibleOperations: [] });
+    const view2 = renderRoute(otherPage);
+    expect(fireEvent.keyDown(window, { key: "ArrowUp" })).toBe(true);
+    expect(otherPage.translateOperations).not.toHaveBeenCalled();
+    view2.unmount();
+
+    const noSize = withSelection({ pageSizes: [] });
+    renderRoute(noSize);
+    expect(fireEvent.keyDown(window, { key: "ArrowUp" })).toBe(true);
+    expect(noSize.translateOperations).not.toHaveBeenCalled();
+  });
+
+  it("leaves modified arrows to the browser", () => {
+    const controller = withSelection();
+    renderRoute(controller);
+    expect(fireEvent.keyDown(window, { key: "ArrowUp", metaKey: true })).toBe(true);
+    expect(fireEvent.keyDown(window, { key: "ArrowLeft", ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(window, { key: "ArrowRight", altKey: true })).toBe(true);
+    expect(controller.translateOperations).not.toHaveBeenCalled();
+  });
+
+  it("ignores object shortcuts while busy", () => {
+    const controller = withSelection({ isBusy: true });
+    renderRoute(controller);
+    expect(fireEvent.keyDown(window, { key: "v", metaKey: true })).toBe(true);
+    expect(fireEvent.keyDown(window, { key: "ArrowUp" })).toBe(true);
+    expect(controller.pasteClipboard).not.toHaveBeenCalled();
+    expect(controller.translateOperations).not.toHaveBeenCalled();
   });
 });
 

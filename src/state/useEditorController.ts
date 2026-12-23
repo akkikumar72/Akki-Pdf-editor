@@ -7,7 +7,7 @@ import {
   shiftOperationsForDeletedPage,
   shiftOperationsForInsertedPage,
 } from "../editor/pageOperations";
-import { duplicateOperation } from "../editor/selectionModel";
+import { cloneOperationForPaste, duplicateOperation, LAYER_LABELS, type LayerDirection } from "../editor/selectionModel";
 import { editReducer, getSelectedOperation, getSelectedOperations, initialEditState } from "./editModel";
 import type { DocumentSnapshot, EditState } from "./editModel";
 import type { ExtractedContent } from "../editor/pageOperations";
@@ -49,6 +49,9 @@ export function useEditorController() {
   const [editState, dispatch] = useReducer(editReducer, initialEditState);
   const pageStageRef = useRef<HTMLDivElement>(null);
   const documentMutationPendingRef = useRef(false);
+  // Copied operations live only in memory and only for the open document:
+  // their coordinates belong to its pages.
+  const clipboardRef = useRef<{ operations: EditOperation[]; pasteCount: number }>({ operations: [], pasteCount: 0 });
   // Text extraction per document revision (its bytes object). Page edits derive
   // the next revision's content instead of re-reading every page with PDF.js,
   // and undo/redo restore a revision's content without extracting again.
@@ -114,6 +117,7 @@ export function useEditorController() {
       precomputedSizes?: Array<{ width: number; height: number }>,
     ) => {
       const { content } = await hydratePdfState(loaded, precomputedSizes);
+      clipboardRef.current = { operations: [], pasteCount: 0 };
       // Fresh opens seed the baseline with the document's own links (editable,
       // not undoable below the baseline). Restored sessions / page mutations
       // already carry them inside their saved operations.
@@ -323,6 +327,7 @@ export function useEditorController() {
     setPageIndex(0);
     setActiveTool("select");
     dispatch({ type: "reset" });
+    clipboardRef.current = { operations: [], pasteCount: 0 };
     await refreshRecentSessions();
     setStatus("Choose another PDF or resume a local session.");
   }, [refreshRecentSessions, saveCurrentSession]);
@@ -385,6 +390,40 @@ export function useEditorController() {
     }
     setStatus(selected.length === 1 ? "Duplicate added" : `${selected.length} duplicates added`);
   }, [editState]);
+
+  const copySelected = useCallback(() => {
+    const selected = getSelectedOperations(editState);
+    if (selected.length === 0) return false;
+    clipboardRef.current = { operations: selected, pasteCount: 0 };
+    setStatus(selected.length === 1 ? "Copied selection" : `Copied ${selected.length} objects`);
+    return true;
+  }, [editState]);
+
+  const pasteClipboard = useCallback(() => {
+    const clipboard = clipboardRef.current;
+    if (clipboard.operations.length === 0) return false;
+    // Each paste onto the copied page steps one offset further from the source.
+    if (clipboard.operations.some((operation) => operation.pageIndex === pageIndex)) clipboard.pasteCount += 1;
+    const pasted = clipboard.operations.map((operation) =>
+      cloneOperationForPaste(operation, pageIndex, clipboard.pasteCount),
+    );
+    dispatch({ type: "add-many", operations: pasted });
+    if (pasted.length > 1) dispatch({ type: "select", ids: pasted.map((operation) => operation.id) });
+    setStatus(pasted.length === 1 ? "Pasted selection" : `Pasted ${pasted.length} objects`);
+    return true;
+  }, [pageIndex]);
+
+  const selectAllOnPage = useCallback(() => {
+    if (visibleOperations.length === 0) return;
+    dispatch({ type: "select", ids: visibleOperations.map((operation) => operation.id) });
+    setStatus(visibleOperations.length === 1 ? "Selected 1 object" : `Selected ${visibleOperations.length} objects`);
+  }, [visibleOperations]);
+
+  const reorderSelected = useCallback((direction: LayerDirection) => {
+    if (editState.selectedIds.length === 0) return;
+    dispatch({ type: "reorder", ids: editState.selectedIds, direction });
+    setStatus(LAYER_LABELS[direction]);
+  }, [editState.selectedIds]);
 
   const updateDocumentBytes = useCallback(
     async (
@@ -703,6 +742,10 @@ export function useEditorController() {
     replaceOperations,
     translateOperations,
     duplicateSelected,
+    copySelected,
+    pasteClipboard,
+    selectAllOnPage,
+    reorderSelected,
     undo,
     redo,
     insertPageAfter,
