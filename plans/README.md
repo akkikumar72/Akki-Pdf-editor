@@ -22,7 +22,7 @@ same way on `akash/speed-prune-invariants`; their rows stay below.
 | 016  | Embed a Unicode fallback font for unencodable text | P2 | L | — | DONE (fix/active-bugs: lazy-loaded Noto Sans Regular OFL-1.1 via `@pdf-lib/fontkit` with glyph-coverage check) |
 | 020  | Bundle splitting + floating-page diet | P2 | M | — | PARTIAL (step 1 done on akash/speed-prune-invariants: landing JS 779 → 74 kB gzip; step 2, on-demand signature fonts, dropped with the signature tool) |
 | 022  | Font-registry eviction (FontFace leak) | P2 | M | — | REJECTED (obsolete: the embedded-font registry was removed with font matching on akash/speed-prune-invariants) |
-| 023  | Keyboard overlay placement (a11y spike) | P2 | M | — | TODO |
+| 023  | Keyboard overlay placement (a11y spike) | P2 | M | — | DONE (feat/editor-improvements: spike shipped for Text tool + findings recorded) |
 | 017  | Export interactive AcroForm form fields | P2 | M | — | DONE (2026-08-27) |
 | 018  | Evaluate a maintained pdf-lib fork (spike) | P3 | M | — | TODO (reconciled 2026-07-18: still on pdf-lib ^1.17.1) |
 | 024  | Multi-line text operations always fail export with standard fonts | P2 | M | — | DONE (akash/speed-prune-invariants: option (a), per-line measure/align/draw) |

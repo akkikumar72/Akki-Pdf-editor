@@ -645,6 +645,11 @@ select:disabled {
   border-radius: var(--radius-xs);
 }
 
+.page-stage:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
 .page-stage.is-ink-tool {
   touch-action: none;
 }
@@ -1639,6 +1644,20 @@ select:disabled {
   background: color-mix(in oklch, var(--color-paper) 75%, transparent);
   pointer-events: none;
   box-shadow: 0 2px 8px color-mix(in oklch, #dc2626 25%, transparent);
+}
+
+/* Pending keyboard placement point for the Text tool (arrow keys move it, Enter places). */
+.keyboard-placement-reticle {
+  position: absolute;
+  z-index: 18;
+  width: 1.25rem;
+  height: 1.25rem;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--color-focus);
+  border-radius: 50%;
+  background: var(--color-accent-cast);
+  box-shadow: 0 0 0 2px var(--color-surface);
+  pointer-events: none;
 }
 
 .eraser-cursor span {
