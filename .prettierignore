@@ -4,5 +4,8 @@ playwright-report
 test-results
 node_modules
 pdfSameples
+.agents
+.claude
+.cursor
 *.tsbuildinfo
 bun.lock
